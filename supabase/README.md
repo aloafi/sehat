@@ -26,3 +26,8 @@
 - `app.dataset.folder` (one folder per uploaded workbook by default) and `app.dataset.sheet`.
 - `api_submit_dataset(..., p_folder, p_sheet)`, `api_organize_dataset(p_id, p_name, p_folder)`, `api_rename_folder(p_old, p_new)` — builders only, audited. Names only; data and approval status unchanged.
 - Edge `ai` gives the model record counts and shares for text/status columns; edge `cortex` lets the model pick a chart type per question among validated options.
+
+## dataset_editing (2026-12-06)
+- `api_edit_dataset(p_id, p_ops)`: delete_rows, delete_column, rename_column, add_column (values computed in the browser, PII-scanned), set_cell. Builders only; column types re-derived; cached AI readings cleared; audited.
+- Editing a published dataset keeps it visible but sets `modified_after_approval`; `api_accept_dataset_edit` lets a different approver accept it.
+- `api_dataset` now returns `row_nos` for stable row addressing.

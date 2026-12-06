@@ -117,6 +117,8 @@ export const api = {
   updateColumn: (id: string, name: string, patch: Partial<DsColumn>) =>
     rpc<DsColumn[]>("api_update_dataset_column", { p_id: id, p_name: name, p_patch: patch }),
   deleteDataset: (id: string) => rpc<void>("api_delete_dataset", { p_id: id }),
+  editDataset: (id: string, ops: unknown[]) => rpc<{ ok: boolean; rows: number; flagged: boolean }>("api_edit_dataset", { p_id: id, p_ops: ops }),
+  acceptDatasetEdit: (id: string) => rpc<{ ok: boolean }>("api_accept_dataset_edit", { p_id: id }),
   saveViz: (id: string, viz: VizSpec, source: string) => rpc<void>("api_save_viz", { p_id: id, p_viz: viz, p_source: source }),
 
   // AI

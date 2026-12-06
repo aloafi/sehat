@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, Database, FileSpreadsheet, Folder, FolderInput, Pencil, Plus, Search, Table2, Wand2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, Database, FileSpreadsheet, Folder, FolderInput, Pencil, Plus, Search, Table2, Trash2, Wand2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { DatasetMeta } from "@/lib/types";
 import { fmtDateTime } from "@/lib/format";
@@ -28,6 +28,7 @@ export default function DataList() {
   const [q, setQ] = useState("");
   const [move, setMove] = useState<{ d: DatasetMeta; name: string; folder: string; fresh: string } | null>(null);
   const [folderEdit, setFolderEdit] = useState<{ from: string; to: string } | null>(null);
+  const [delAsk, setDelAsk] = useState(false);
   const canOrganize = !!me && me.roles.some((r) => ["report_editor", "data_steward", "platform_admin"].includes(r));
 
   // One folder per workbook (or wherever someone moved it); folders and tables sorted by name.
@@ -52,6 +53,17 @@ export default function DataList() {
       setMove(null);
       load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  async function acceptEdit(d: DatasetMeta) {
+    setBusy(true);
+    try { await api.acceptDatasetEdit(d.id); setOk(`اعتُمد تعديل «${d.name}».`); load(); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  async function removeDataset() {
+    if (!move) return;
+    setBusy(true);
+    try { await api.deleteDataset(move.d.id); setOk(`حُذفت «${move.d.name}».`); setMove(null); setDelAsk(false); load(); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function saveFolder() {
     if (!folderEdit) return;
@@ -145,6 +157,7 @@ export default function DataList() {
                         <p className="font-medium leading-snug">{d.name}</p>
                         <span className={`chip ${statusMeta[d.status].cls}`}>{statusMeta[d.status].label}</span>
                         {d.synthetic && <span className="chip bg-surface-2 text-muted">تجريبية</span>}
+                        {d.modified && <span className="chip bg-warn-bg text-warn" title={d.edited_by ? `عدّلها ${d.edited_by}` : undefined}>عُدّلت بعد الاعتماد</span>}
                       </div>
                       <p className="mt-1 text-xs text-muted">
                         {d.sheet && <>الورقة «{d.sheet}» · </>}
@@ -160,7 +173,8 @@ export default function DataList() {
                       )}
                       {d.status !== "rejected" && <Link href={`/explorer?id=${d.id}`} className="btn btn-tonal min-h-9 px-3 text-sm"><Table2 className="size-4" aria-hidden /> استكشاف</Link>}
                       {d.status !== "rejected" && <Link href={`/data/view?id=${d.id}`} className="btn btn-outline min-h-9 px-3 text-sm">عرض <ChevronLeft className="size-4" aria-hidden /></Link>}
-                      {canOrganize && <button className="btn btn-outline min-h-9 px-3 text-sm" onClick={() => setMove({ d, name: d.name, folder: d.folder, fresh: "" })}><FolderInput className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">تنظيم</span></button>}
+                      {(canOrganize || d.can_delete) && <button className="btn btn-outline min-h-9 px-3 text-sm" onClick={() => setMove({ d, name: d.name, folder: d.folder, fresh: "" })}><FolderInput className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">تنظيم</span></button>}
+                      {d.can_accept_edit && <button className="btn btn-primary min-h-9 px-3 text-sm" disabled={busy} onClick={() => acceptEdit(d)}>اعتماد التعديل</button>}
                       {d.can_review && (
                         <>
                           <button className="btn btn-danger min-h-9 px-3 text-sm" onClick={() => setReview({ d, decision: "reject" })}>رفض</button>
@@ -178,7 +192,7 @@ export default function DataList() {
         </div>
       )}
 
-      <Sheet open={!!move} onClose={() => setMove(null)} title="تنظيم الجدول">
+      <Sheet open={!!move} onClose={() => { setMove(null); setDelAsk(false); }} title="تنظيم الجدول">
         {move && (
           <div className="flex flex-col gap-4">
             <label className="flex flex-col gap-1.5 text-sm font-medium">الاسم
@@ -191,11 +205,26 @@ export default function DataList() {
               </select>
             </label>
             {move.fresh && <input className="field" placeholder="اسم المجلد الجديد" value={move.fresh.trim() ? move.fresh : ""} onChange={(e) => setMove({ ...move, fresh: e.target.value || " " })} maxLength={120} autoFocus />}
-            <p className="text-xs text-muted">يغيّر الاسم والمكان فقط؛ البيانات وحالة الاعتماد لا تتغير.</p>
+            <p className="text-xs text-muted">يغيّر الاسم والمكان فقط؛ البيانات وحالة الاعتماد لا تتغير. لتعديل الصفوف والأعمدة افتحي «استكشاف» ثم «تعديل البيانات».</p>
             <div className="flex gap-2">
               <button className="btn btn-outline flex-1" onClick={() => setMove(null)} disabled={busy}>إلغاء</button>
               <button className="btn btn-primary flex-1" disabled={busy || !move.name.trim() || (!!move.fresh && !move.fresh.trim())} onClick={saveMove}>{busy ? "جارٍ…" : "حفظ"}</button>
             </div>
+            {move.d.can_delete && (
+              <div className="rounded-2xl border border-bad/40 p-3">
+                {!delAsk ? (
+                  <button className="btn btn-danger w-full" onClick={() => setDelAsk(true)}><Trash2 className="size-4" aria-hidden /> حذف مجموعة البيانات</button>
+                ) : (
+                  <div className="flex flex-col gap-2 text-sm">
+                    <p>حذف «{move.d.name}» نهائياً مع كل صفوفها؟ الرسوم التي تعتمد عليها في اللوحات ستتوقف عن العرض.</p>
+                    <div className="flex gap-2">
+                      <button className="btn btn-outline flex-1" onClick={() => setDelAsk(false)} disabled={busy}>تراجع</button>
+                      <button className="btn btn-danger flex-1" onClick={removeDataset} disabled={busy}>{busy ? "جارٍ…" : "نعم، احذفيها"}</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Sheet>

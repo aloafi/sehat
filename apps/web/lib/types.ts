@@ -112,6 +112,11 @@ export type DatasetMeta = {
   /** Folder = the workbook it came from, unless someone moved it. */
   folder: string;
   sheet: string | null;
+  modified?: boolean;
+  edited_at?: string | null;
+  edited_by?: string | null;
+  can_accept_edit?: boolean;
+  can_delete?: boolean;
   status: "submitted" | "published" | "rejected";
   rows: number;
   columns: DsColumn[];
@@ -159,6 +164,9 @@ export type DatasetFull = {
   viz_at: string | null;
   created_at: string;
   rows: Record<string, string | number | null>[];
+  /** Stable row numbers (same order as rows) used for editing. */
+  row_nos?: number[];
+  modified?: boolean;
 };
 
 export type Conversation = { id: string; title: string; scope: AiScope | null; updated_at: string };
