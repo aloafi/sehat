@@ -22,7 +22,7 @@ async function tool(system: string, user: string, name: string, schema: Record<s
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": AI_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 2000, system, messages: [{ role: "user", content: user }], tools: [{ name, description: name, input_schema: schema }], tool_choice: { type: "tool", name } }),
+    body: JSON.stringify({ model: MODEL, max_tokens: 2000, system, messages: [{ role: "user", content: `${user}\n\nأجب باستدعاء الأداة ${name} فقط، دون نص.` }], tools: [{ name, description: name, input_schema: schema }], tool_choice: { type: "auto" } }),
   });
   const j = await r.json();
   if (!r.ok) throw new E(r.status === 401 ? 502 : r.status === 429 ? 429 : 502, "ai_error", j?.error?.message ?? "AI error");
