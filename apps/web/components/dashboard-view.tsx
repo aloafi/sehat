@@ -88,7 +88,7 @@ export function WidgetCard({
         {!ds ? (
           <Skeleton className={isKpi ? "h-10 w-32" : "h-[260px]"} />
         ) : "error" in ds ? (
-          <p className="text-sm text-bad">{ds.error}</p>
+          <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">مصدر بيانات هذا الرسم غير متاح — ربما حُذف أو لم يُعتمد بعد. افتحي «تعديل اللوحة» لحذفه أو اختيار مصدراً آخر.</p>
         ) : isKpi ? (
           <>
             <KpiValue v={v} rows={ds.rows} />

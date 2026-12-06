@@ -113,6 +113,15 @@ export default function Dashboard() {
 
   const selKpi = kpis?.find((k) => k.code === selected);
 
+  if (values && values.length === 0) {
+    return (
+      <div>
+        <PageHeader title="مؤشرات الأداء" subtitle="لا توجد قيم منشورة بعد" />
+        <Alert>لا توجد قيم مؤشرات معتمدة لهذا النطاق. ارفعي دفعة مؤشرات من «رفع البيانات ← مؤشرات بالقالب المعتمد»، وبعد اعتمادها تظهر هنا.</Alert>
+      </div>
+    );
+  }
+
   return (
     <div>
       <PageHeader

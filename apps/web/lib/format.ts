@@ -28,20 +28,26 @@ export function fmtKpi(kpi: Kpi, v: number | null | undefined): string {
   return kpi.unit === "percent" ? `${s}٪` : s;
 }
 
+const validYm = (p: string | null | undefined) => typeof p === "string" && /^\d{4}-\d{2}/.test(p);
+
 export function periodLabel(p: string, style: "long" | "short" = "long"): string {
+  if (!validYm(p)) return p || "—";
   const [y, m] = p.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1, 1));
   return new Intl.DateTimeFormat(LOCALE, { month: style === "long" ? "long" : "short", year: "numeric", timeZone: "UTC" }).format(d);
 }
 
 export function monthShort(p: string): string {
+  if (!validYm(p)) return p || "—";
   const [y, m] = p.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1, 1));
   return new Intl.DateTimeFormat(LOCALE, { month: "short", timeZone: "UTC" }).format(d);
 }
 
-export function fmtDateTime(iso: string): string {
-  return new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+export function fmtDateTime(iso: string | null | undefined): string {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" }).format(d);
 }
 
 export function prevPeriod(p: string): string {

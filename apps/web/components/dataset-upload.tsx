@@ -89,7 +89,7 @@ export function DatasetUpload() {
   async function organize(file: string, sheet: string, base: Parsed, auto: string[]) {
     setAiState("busy");
     try {
-      const sample = base.rows.slice(0, 12).map((r) => Object.fromEntries(base.headers.map((h, i) => [h, r[i] instanceof Date ? (r[i] as Date).toISOString().slice(0, 10) : r[i]])));
+      const sample = base.rows.slice(0, 12).map((r) => Object.fromEntries(base.headers.map((h, i) => [h, r[i] instanceof Date ? (Number.isNaN((r[i] as Date).getTime()) ? null : (r[i] as Date).toISOString().slice(0, 10)) : r[i]])));
       const { plan } = await api.aiOrganize(sheet, base.headers, sample);
       build(file, sheet, base, auto, plan);
       if (plan.dataset_name) setName(plan.dataset_name.slice(0, 120));

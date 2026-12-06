@@ -32,7 +32,7 @@ export function parseNumber(v: unknown): number | null {
 
 /** Excel serial · "15/03/2026" · "2026/3/15" · "مارس 2026" → "YYYY-MM(-DD)"; otherwise null. */
 export function parseDate(v: unknown): string | null {
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
   if (typeof v === "number" && v > 20000 && v < 80000) {
     const d = new Date(Date.UTC(1899, 11, 30) + v * 86400000);
     return d.toISOString().slice(0, 10);
