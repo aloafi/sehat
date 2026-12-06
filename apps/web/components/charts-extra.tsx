@@ -52,6 +52,41 @@ export function ProgressView({ v, rows }: { v: Visual; rows: Row[] }) {
   );
 }
 
+/** Straight scale with colour zones and a pointer above the current value. */
+export function LinearGauge({ v, rows }: { v: Visual; rows: Row[] }) {
+  const value = aggregateOne(rows, v.y, v.agg ?? defaultAgg(v.y));
+  const { min, max } = scale(v, value);
+  const pct = (x: number) => `${Math.max(0, Math.min(100, ((x - min) / (max - min || 1)) * 100))}%`;
+  const zones = v.colors?.mode === "zones" ? v.colors.zones ?? [] : [];
+  const z = value !== null ? zoneOf(value, zones) : undefined;
+  const fill = z?.color ?? v.colors?.color ?? PALETTE[0];
+  return (
+    <div className="px-1 pt-3 pb-1" role="img" aria-label={`${v.title}: ${f(value)}${z?.label ? `، ${z.label}` : ""}${v.target !== undefined ? `، المستهدف ${f(v.target)}` : ""}`}>
+      <div className="mb-6 flex items-baseline justify-between gap-2">
+        <span className="num text-4xl font-medium" style={{ color: fill }}>{f(value)}</span>
+        {z?.label && <span className="chip font-semibold" style={{ background: `${fill}22`, color: fill }}>● {z.label}</span>}
+      </div>
+      <div className="relative">
+        <span className="absolute -top-5 text-ink transition-all" style={{ insetInlineStart: pct(value ?? min), transform: "translateX(50%)" }} aria-hidden>
+          <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 12 0 0h16z" fill="currentColor" /></svg>
+        </span>
+        <div className="flex h-3.5 overflow-hidden rounded-full bg-surface-2">
+          {zones.length ? zones.map((zn, i) => {
+            const from = i === 0 ? min : zones[i - 1].to;
+            return <span key={i} style={{ width: `calc(${pct(zn.to)} - ${pct(from)})`, background: zn.color }} />;
+          }) : <span style={{ width: pct(value ?? min), background: fill }} />}
+        </div>
+        {v.target !== undefined && <span className="absolute -inset-y-1 w-0.5 bg-ink" style={{ insetInlineStart: pct(v.target) }} title={`المستهدف ${f(v.target)}`} />}
+      </div>
+      <div className="mt-1.5 flex justify-between text-[0.7rem] text-muted">
+        <span className="num">{f(min)}</span>
+        {v.target !== undefined && <span>المستهدف <span className="num">{f(v.target)}</span></span>}
+        <span className="num">{f(max)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
   const { option, height } = useMemo(() => {
     const muted = cssVar("--muted");
@@ -69,6 +104,49 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
         : [[Math.max(0, Math.min(1, ((value ?? min) - min) / (max - min || 1))), v.colors?.color ?? PALETTE[0]], [1, cssVar("--surface-3")]];
       if (stops.length && stops[stops.length - 1][0] < 1) stops.push([1, stops[stops.length - 1][1]]);
       const z = value !== null ? zoneOf(value, zones) : undefined;
+      const style = v.gaugeStyle ?? "dial";
+      const fill = z?.color ?? v.colors?.color ?? PALETTE[0];
+      const tip = { formatter: () => `${v.title}<br/><b>${f(value)}</b>${v.target !== undefined ? `<br/>المستهدف ${f(v.target)}` : ""}${z?.label ? `<br/>${z.label}` : ""}` };
+      const ends = (x: number) => (x === min || x === max ? f(x) : "");
+      const status = { show: true, color: z?.color ?? muted, fontSize: 12, fontWeight: 600 };
+      const targetMark = (start: number, end: number, center: string[], radius: string) => v.target === undefined ? [] : [{
+        type: "gauge", min, max, startAngle: start, endAngle: end, radius, center,
+        axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false }, detail: { show: false }, title: { show: false },
+        pointer: { icon: "rect", length: "16%", width: 3, offsetCenter: [0, "-84%"], itemStyle: { color: ink } },
+        data: [{ value: v.target }],
+      }];
+
+      if (style === "ring") {
+        // Progress ring: the arc fills to the value in its zone colour.
+        const series: unknown[] = [{
+          type: "gauge", min, max, startAngle: 225, endAngle: -45, radius: "88%", center: ["50%", "54%"],
+          progress: { show: true, width: 16, roundCap: true, itemStyle: { color: fill } },
+          axisLine: { roundCap: true, lineStyle: { width: 16, color: [[1, cssVar("--surface-3")]] } },
+          pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+          axisLabel: { distance: -38, color: muted, fontSize: 10, formatter: ends },
+          title: { ...status, offsetCenter: [0, "30%"] },
+          detail: { valueAnimation: true, offsetCenter: [0, "-2%"], fontSize: 28, fontWeight: 500, color: ink, formatter: (x: number) => f(x) },
+          data: [{ value: value ?? 0, name: z?.label ? `● ${z.label}` : "" }],
+        }, ...targetMark(225, -45, ["50%", "54%"], "88%")];
+        return { height: 230, option: { ...base, tooltip: tip, series } };
+      }
+
+      if (style === "pointer") {
+        // Half arc of colour zones with a pointer marker riding on the band (no needle).
+        const series: unknown[] = [{
+          type: "gauge", min, max, startAngle: 180, endAngle: 0, radius: "100%", center: ["50%", "78%"],
+          axisLine: { lineStyle: { width: 14, color: stops } },
+          pointer: { icon: "triangle", length: "14%", width: 16, offsetCenter: [0, "-66%"], itemStyle: { color: ink } },
+          anchor: { show: false }, axisTick: { show: false },
+          splitLine: { distance: -14, length: 14, lineStyle: { color: cssVar("--surface-1"), width: 3 } },
+          axisLabel: { distance: 20, color: muted, fontSize: 10, formatter: ends },
+          title: { ...status, offsetCenter: [0, "-8%"] },
+          detail: { valueAnimation: true, offsetCenter: [0, "-30%"], fontSize: 28, fontWeight: 500, color: z?.color ?? ink, formatter: (x: number) => f(x) },
+          data: [{ value: value ?? 0, name: z?.label ? `● ${z.label}` : "" }],
+        }, ...targetMark(180, 0, ["50%", "78%"], "100%")];
+        return { height: 200, option: { ...base, tooltip: tip, series } };
+      }
+
       const series: unknown[] = [{
         type: "gauge", min, max, startAngle: 200, endAngle: -20, radius: "92%", center: ["50%", "62%"],
         axisLine: { lineStyle: { width: 16, color: stops } },
@@ -76,7 +154,7 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
         anchor: { show: true, size: 10, itemStyle: { color: ink } },
         axisTick: { show: false }, splitLine: { distance: -16, length: 16, lineStyle: { color: cssVar("--surface-1"), width: 2 } },
         axisLabel: { distance: 22, color: muted, fontSize: 10, formatter: (x: number) => (x === min || x === max || Math.abs(x - (min + max) / 2) < 1e-9 ? f(x) : "") },
-        title: { show: true, offsetCenter: [0, "34%"], color: z?.color ?? muted, fontSize: 12, fontWeight: 600 },
+        title: { ...status, offsetCenter: [0, "34%"] },
         detail: { valueAnimation: true, offsetCenter: [0, "8%"], fontSize: 26, fontWeight: 500, color: ink, formatter: (x: number) => f(x) },
         data: [{ value: value ?? 0, name: z?.label ? `● ${z.label}` : "" }],
       }];
@@ -86,7 +164,7 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
         pointer: { icon: "rect", length: "18%", width: 3, offsetCenter: [0, "-80%"], itemStyle: { color: SEMANTIC.neutral } },
         data: [{ value: v.target }],
       });
-      return { height: 230, option: { ...base, tooltip: { formatter: () => `${v.title}<br/><b>${f(value)}</b>${v.target !== undefined ? `<br/>المستهدف ${f(v.target)}` : ""}` }, series } };
+      return { height: 230, option: { ...base, tooltip: tip, series } };
     }
 
     if (v.type === "bullet") {

@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown, MessageCircleQuestion, RefreshCw, SendHorizontal, Sparkles } from "lucide-react";
 import { AiError, api } from "@/lib/api";
-import type { ChatMsg, DatasetFull, Widget } from "@/lib/types";
+import type { ChatMsg, DatasetFull, Visual, Widget } from "@/lib/types";
 import { DataTable, KpiValue, VisualChart, aggName } from "./vizview";
 import { defaultAgg } from "@/lib/viz";
 import { Markdown } from "./markdown";
 import { Skeleton } from "./ui";
+import { ViewSwitcher } from "./view-switcher";
 
 export const sizeClass: Record<string, string> = {
   s: "col-span-6 xl:col-span-3",
@@ -48,15 +49,19 @@ export function DashboardView({ dashboardId, layout, interactive = true }: { das
 }
 
 export function WidgetCard({
-  dashboardId, widget, ds, interactive, toolbar,
+  dashboardId, widget, ds, interactive, toolbar, onRetype, onDuplicate,
 }: {
   dashboardId: string;
   widget: Extract<Widget, { kind: "chart" }>;
   ds: DatasetFull | { error: string } | undefined;
   interactive: boolean;
   toolbar?: React.ReactNode;
+  /** Studio: persist the new view. Without it (CEO view) the switch is a temporary look for this session. */
+  onRetype?: (v: Visual) => void;
+  onDuplicate?: (v: Visual) => void;
 }) {
-  const v = widget.visual;
+  const [temp, setTemp] = useState<Visual | null>(null);
+  const v = temp ?? widget.visual;
   const isKpi = v.type === "kpi";
   return (
     <article className="card flex h-full flex-col p-4 sm:p-5">
@@ -70,7 +75,15 @@ export function WidgetCard({
             </p>
           )}
         </div>
+        {ds && !("error" in ds) && (
+          <ViewSwitcher v={v} ds={ds}
+            changed={onRetype ? !!widget.orig && JSON.stringify([widget.orig.type, widget.orig.gaugeStyle]) !== JSON.stringify([v.type, v.gaugeStyle]) : !!temp}
+            onChange={(n) => (onRetype ? onRetype(n) : setTemp(n))}
+            onDuplicate={onDuplicate}
+            onReset={() => (onRetype ? widget.orig && onRetype(widget.orig) : setTemp(null))} />
+        )}
       </header>
+      {temp && !onRetype && <p className="mt-1 text-[0.7rem] text-primary">عرض مؤقت لكِ فقط — اللوحة المنشورة لم تتغير</p>}
       <div className={`${isKpi ? "mt-3" : "mt-3 min-h-[220px]"} flex-1`}>
         {!ds ? (
           <Skeleton className={isKpi ? "h-10 w-32" : "h-[260px]"} />

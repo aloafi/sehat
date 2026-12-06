@@ -56,7 +56,7 @@ export function analyze(p: DatasetProfile): Question[] {
     const sc = scaleOf(m);
 
     const head: Visual[] = [{ type: "kpi", title: label, y: m.name, agg, direction: m.direction, why: "" }];
-    if (sc) head.push({ type: "gauge", title: label, y: m.name, agg, min: sc.min, max: sc.max, target, direction: m.direction, colors: zonesFor(m, sc.min, sc.max, target), why: "" });
+    if (sc) head.push({ type: "gauge", gaugeStyle: "pointer", title: label, y: m.name, agg, min: sc.min, max: sc.max, target, direction: m.direction, colors: zonesFor(m, sc.min, sc.max, target), why: "" });
     qs.push(question(`q_head_${m.name}`, `ما ${label}؟`, target !== undefined && sc ? "target" : "headline", head, p, m));
     if (target !== undefined && sc) {
       qs.push(question(`q_target_${m.name}`, `هل ${m.display} على المستهدف؟`, "target", [
@@ -74,8 +74,8 @@ export function analyze(p: DatasetProfile): Question[] {
     }
     for (const d of ds.slice(0, 2)) {
       qs.push(question(`q_cmp_${m.name}_${d.name}`, `كيف يختلف ${m.display} بين ${d.display}؟`, "comparison", [
-        { type: "bar", title: `${m.display} حسب ${d.display}`, x: d.name, y: m.name, agg, sort: "desc", limit: d.distinct > 15 ? 15 : undefined, why: "" },
-        { type: "lollipop", title: `${m.display} حسب ${d.display}`, x: d.name, y: m.name, agg, sort: "desc", limit: d.distinct > 15 ? 15 : undefined, why: "" },
+        { type: "bar", title: `${m.display} حسب ${d.display}`, x: d.name, y: m.name, agg, sort: "desc", limit: d.distinct > 15 ? 15 : undefined, ...(sc ? { min: sc.min, max: sc.max, target, direction: m.direction, colors: zonesFor(m, sc.min, sc.max, target) } : {}), why: "" },
+        { type: "lollipop", title: `${m.display} حسب ${d.display}`, x: d.name, y: m.name, agg, sort: "desc", limit: d.distinct > 15 ? 15 : undefined, ...(sc ? { min: sc.min, max: sc.max, target, direction: m.direction, colors: zonesFor(m, sc.min, sc.max, target) } : {}), why: "" },
       ], p, m));
       if (agg === "sum") {
         qs.push(question(`q_comp_${m.name}_${d.name}`, `ما حصة كل ${d.display} من ${m.display}؟`, "composition", [
@@ -127,10 +127,9 @@ function question(id: string, text: string, task: Task, specs: Visual[], p: Data
     candidates.push(score(id, v, task, p, m));
   }
   candidates.sort((a, b) => b.score - a.score);
-  const best = candidates[0];
-  if (best) {
-    best.visual.why = best.reasons[0] ?? "";
-    best.visual.rec = { source: "engine", score: best.score, reasons: best.reasons, alternatives: candidates.slice(1).map((c) => c.visual.type), limitations: best.limitations };
+  for (const c of candidates) {
+    c.visual.why = c.reasons[0] ?? "";
+    c.visual.rec = { source: "engine", score: c.score, reasons: c.reasons, alternatives: candidates.filter((o) => o !== c).map((o) => o.visual.type), limitations: c.limitations };
   }
   const quality = m ? m.quality.score : 100;
   return { id, text, task, importance: Math.round(IMPORTANCE[task] * (0.6 + 0.4 * quality / 100)), candidates, rejected };
@@ -189,33 +188,82 @@ export const SIZE_FOR: Record<VisualType, WidgetSize> = {
 
 export type ComposedSection = { title: string; visuals: Visual[] };
 
+/** Same chart type again costs points, so a dashboard does not collapse into bar after bar.
+ *  An alternative wins only if it is still a sound fit (within the margin of the best). */
+const REPEAT_PENALTY = 14;
+const FREE_REPEATS: Partial<Record<VisualType, number>> = { kpi: 4, gauge: 1 };
+export function pickDiverse(q: Question, used: Map<VisualType, number>): Candidate | undefined {
+  const best = q.candidates[0];
+  if (!best) return undefined;
+  let pick = best, pickScore = -Infinity;
+  for (const c of q.candidates) {
+    if (best.score - c.score > 18) continue;
+    const n = used.get(c.visual.type) ?? 0;
+    const adj = c.score - REPEAT_PENALTY * Math.max(0, n - (FREE_REPEATS[c.visual.type] ?? 0));
+    if (adj > pickScore) { pick = c; pickScore = adj; }
+  }
+  return pick;
+}
+
+const SECTION_GROUPS: [string, Task[]][] = [
+  ["المؤشرات الرئيسية", ["headline", "target"]],
+  ["الاتجاهات", ["trend"]],
+  ["المقارنات", ["comparison", "composition", "matrix"]],
+  ["التوزيع والعلاقات", ["distribution", "relationship"]],
+  ["التفاصيل", ["detail"]],
+];
+
 /** Executive hierarchy: headline KPIs → targets → trends → comparisons → composition/matrix → distribution → detail. */
 export function compose(qs: Question[], max = 10): ComposedSection[] {
-  const caps: Record<Task, number> = { headline: 4, target: 2, trend: 2, comparison: 2, composition: 1, matrix: 1, distribution: 1, relationship: 1, detail: 1 };
+  const caps: Record<Task, number> = { headline: 4, target: 2, trend: 2, comparison: 2, composition: 2, matrix: 1, distribution: 1, relationship: 1, detail: 1 };
   const used: Partial<Record<Task, number>> = {};
+  const types = new Map<VisualType, number>();
   const chosen: { task: Task; v: Visual }[] = [];
   const seenY = new Map<string, number>();
   for (const q of qs) {
     if (chosen.length >= max) break;
-    const best = q.candidates[0];
-    if (!best) continue;
     if ((used[q.task] ?? 0) >= caps[q.task]) continue;
-    const yk = `${q.task}|${best.visual.y}`;
+    const pick = pickDiverse(q, types);
+    if (!pick) continue;
+    const yk = `${q.task}|${pick.visual.y}`;
     if (q.task !== "headline" && (seenY.get(yk) ?? 0) >= 1) continue;
     used[q.task] = (used[q.task] ?? 0) + 1;
     seenY.set(yk, (seenY.get(yk) ?? 0) + 1);
-    chosen.push({ task: q.task, v: best.visual });
+    types.set(pick.visual.type, (types.get(pick.visual.type) ?? 0) + 1);
+    chosen.push({ task: q.task, v: pick.visual });
   }
-  const groups: [string, Task[]][] = [
-    ["المؤشرات الرئيسية", ["headline", "target"]],
-    ["الاتجاهات", ["trend"]],
-    ["المقارنات", ["comparison", "composition", "matrix"]],
-    ["التوزيع والعلاقات", ["distribution", "relationship"]],
-    ["التفاصيل", ["detail"]],
-  ];
-  return groups
+  return SECTION_GROUPS
     .map(([title, tasks]) => ({ title, visuals: chosen.filter((c) => tasks.includes(c.task)).map((c) => c.v) }))
     .filter((s) => s.visuals.length);
+}
+
+/** What the AI sees: questions with their compatible chart options and scores. No rows, no raw values. */
+export function aiBrief(qs: Question[], limit = 20) {
+  return qs.filter((q) => q.candidates.length).slice(0, limit).map((q) => ({
+    id: q.id, task: q.task, question: q.text, importance: q.importance,
+    options: q.candidates.slice(0, 4).map((c) => ({ type: c.visual.type, title: c.visual.title, score: c.score, why: c.reasons[0] ?? "" })),
+  }));
+}
+
+export type AiSection = { title: string; items: { q: string; type: string }[] };
+/** Accepts the AI's choice only where it names a known question and one of that question's compatible options. */
+export function fromAi(qs: Question[], sections: AiSection[]): { sections: ComposedSection[]; accepted: number; corrected: number } {
+  const byId = new Map(qs.map((q) => [q.id, q]));
+  let accepted = 0, corrected = 0;
+  const seen = new Set<string>();
+  const out = sections.map((s) => ({
+    title: String(s.title ?? "").slice(0, 60) || "قسم",
+    visuals: (s.items ?? []).flatMap((it) => {
+      const q = byId.get(String(it.q));
+      if (!q || !q.candidates.length || seen.has(q.id)) return [];
+      seen.add(q.id);
+      const c = q.candidates.find((x) => x.visual.type === it.type);
+      if (c) accepted++; else corrected++;
+      const v = (c ?? q.candidates[0]).visual;
+      return [{ ...v, rec: { ...v.rec!, source: "ai" as const } }];
+    }),
+  })).filter((s) => s.visuals.length);
+  return { sections: out, accepted, corrected };
 }
 
 export const ALL_TYPES = CHARTS.map((c) => c.type);

@@ -26,24 +26,23 @@ import { can, roleLabel } from "@/lib/roles";
 import { getSupabase } from "@/lib/supabase";
 import type { RoleName } from "@/lib/types";
 
-type NavItem = { href: string; label: string; short: string; icon: LucideIcon; allowed: (r: RoleName[]) => boolean };
+type NavItem = { href: string; label: string; short: string; icon: LucideIcon; allowed: (r: RoleName[]) => boolean; group: "main" | "admin"; also?: string[] };
 
+// Four everyday destinations; governance pages live under «الإدارة».
 const NAV: NavItem[] = [
-  { href: "/", label: "الرئيسية", short: "الرئيسية", icon: Home, allowed: can.home },
-  { href: "/studio", label: "استوديو اللوحات", short: "الاستوديو", icon: PanelsTopLeft, allowed: can.studio },
-  { href: "/assistant", label: "المساعد الذكي", short: "المساعد", icon: Sparkles, allowed: can.viewData },
-  { href: "/explorer", label: "مستكشف البيانات", short: "المستكشف", icon: Table2, allowed: can.datasets },
-  { href: "/data", label: "مجموعات البيانات", short: "البيانات", icon: Database, allowed: can.datasets },
-  { href: "/upload", label: "رفع البيانات", short: "الرفع", icon: Upload, allowed: can.upload },
-  { href: "/kpi", label: "مؤشرات الأداء", short: "المؤشرات", icon: LayoutDashboard, allowed: can.viewData },
-  { href: "/batches", label: "دفعات المؤشرات", short: "الدفعات", icon: ClipboardCheck, allowed: can.batches },
-  { href: "/kpis", label: "سجل المؤشرات", short: "السجل", icon: BookOpen, allowed: can.viewRegistry },
-  { href: "/audit", label: "سجل التدقيق", short: "التدقيق", icon: ShieldCheck, allowed: can.audit },
-  { href: "/admin", label: "المستخدمون والصلاحيات", short: "المستخدمون", icon: Users, allowed: can.admin },
+  { href: "/", label: "الرئيسية", short: "الرئيسية", icon: Home, allowed: can.home, group: "main" },
+  { href: "/studio", label: "اللوحات", short: "اللوحات", icon: PanelsTopLeft, allowed: can.studio, group: "main" },
+  { href: "/data", label: "البيانات", short: "البيانات", icon: Database, allowed: can.datasets, group: "main", also: ["/upload", "/explorer"] },
+  { href: "/assistant", label: "المساعد الذكي", short: "المساعد", icon: Sparkles, allowed: can.viewData, group: "main" },
+  { href: "/kpi", label: "مؤشرات الأداء", short: "المؤشرات", icon: LayoutDashboard, allowed: can.viewData, group: "admin" },
+  { href: "/batches", label: "دفعات المؤشرات", short: "الدفعات", icon: ClipboardCheck, allowed: can.batches, group: "admin" },
+  { href: "/kpis", label: "سجل المؤشرات", short: "السجل", icon: BookOpen, allowed: can.viewRegistry, group: "admin" },
+  { href: "/audit", label: "سجل التدقيق", short: "التدقيق", icon: ShieldCheck, allowed: can.audit, group: "admin" },
+  { href: "/admin", label: "المستخدمون والصلاحيات", short: "المستخدمون", icon: Users, allowed: can.admin, group: "admin" },
 ];
 
-function isActive(path: string, href: string) {
-  return href === "/" ? path === "/" : path.startsWith(href);
+function isActive(path: string, href: string, also: string[] = []) {
+  return href === "/" ? path === "/" : [href, ...also].some((h) => path.startsWith(h));
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -80,8 +79,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const roles = me?.roles ?? [];
   const items = NAV.filter((n) => n.allowed(roles));
-  const mobileMain = items.length > 5 ? items.slice(0, 4) : items;
-  const mobileMore = items.length > 5 ? items.slice(4) : [];
+  const mainItems = items.filter((n) => n.group === "main");
+  const adminItems = items.filter((n) => n.group === "admin");
+  const mobileMain = mainItems.slice(0, 4);
+  const mobileMore = [...mainItems.slice(4), ...adminItems];
   const displayName = me?.full_name || me?.email || "";
 
   async function out() {
@@ -101,22 +102,27 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <nav className="flex flex-1 flex-col gap-1 px-3" aria-label="التنقل الرئيسي">
-          {items.map((n) => {
-            const active = isActive(path, n.href);
-            return (
-              <Link
-                key={n.href}
-                href={n.href}
-                aria-current={active ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-full px-4 text-[0.95rem] font-medium transition ${
-                  active ? "bg-primary-container text-on-primary-container" : "text-muted hover:bg-surface-2 hover:text-ink"
-                }`}
-              >
-                <n.icon className="size-[1.15rem]" aria-hidden />
-                {n.label}
-              </Link>
-            );
-          })}
+          {([["main", mainItems], ["admin", adminItems]] as const).map(([g, list]) => list.length > 0 && (
+            <div key={g} className="flex flex-col gap-1">
+              {g === "admin" && <p className="mt-5 mb-1 px-4 text-xs font-semibold text-muted">الإدارة والحوكمة</p>}
+              {list.map((n) => {
+                const active = isActive(path, n.href, n.also);
+                return (
+                  <Link
+                    key={n.href}
+                    href={n.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex items-center gap-3 rounded-full px-4 font-medium transition ${g === "main" ? "min-h-12 text-[0.98rem]" : "min-h-10 text-sm"} ${
+                      active ? "bg-primary-container text-on-primary-container" : "text-muted hover:bg-surface-2 hover:text-ink"
+                    }`}
+                  >
+                    <n.icon className={g === "main" ? "size-5" : "size-4"} aria-hidden />
+                    {n.label}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
         <div className="m-3 rounded-2xl bg-surface-2 p-4">
           <p className="truncate text-sm font-semibold" title={displayName}>{displayName}</p>
@@ -172,7 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <div className="mx-auto flex max-w-xl items-stretch justify-around px-1">
               {mobileMain.map((n) => {
-                const active = isActive(path, n.href);
+                const active = isActive(path, n.href, n.also);
                 return (
                   <Link
                     key={n.href}

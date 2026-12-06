@@ -135,7 +135,10 @@ export type Visual = {
   sort?: "asc" | "desc" | "none"; limit?: number; why: string;
   min?: number; max?: number; target?: number; direction?: Direction;
   colors?: ColorSpec; labels?: boolean; rec?: Recommendation;
+  /** Gauge look: classic needle dial, arc with a pointer marker, progress ring, or a straight scale. */
+  gaugeStyle?: GaugeStyle;
 };
+export type GaugeStyle = "dial" | "pointer" | "ring" | "linear";
 export type VizSpec = { headline: string; visuals: Visual[] };
 
 export type DatasetFull = {

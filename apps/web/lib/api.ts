@@ -132,8 +132,8 @@ export const api = {
     rpc<{ id: string; messages: ChatMsg[] } | null>("api_widget_conversation", { p_key: key }),
 
   // Cortex (AI chooses among deterministic candidates; never invents numbers)
-  cortexCompose: (datasetId: string, candidates: unknown[]) =>
-    ai<{ headline?: string; sections?: { title: string; ids: string[] }[] }>({ action: "compose", dataset_id: datasetId, candidates }, "cortex"),
+  cortexCompose: (datasetId: string, questions: unknown[], columns: unknown[]) =>
+    ai<{ headline?: string; sections?: import("./cortex/recommend").AiSection[]; notes?: string[] }>({ action: "compose", dataset_id: datasetId, questions, columns }, "cortex"),
   cortexOptimize: (dashboardId: string, widgets: unknown[]) =>
     ai<{ proposal: import("./cortex/layout").Proposal }>({ action: "optimize", dashboard_id: dashboardId, widgets }, "cortex"),
 

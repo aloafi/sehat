@@ -207,6 +207,12 @@ function Editor() {
                         </div>
                       ) : (
                         <WidgetCard dashboardId={id} widget={w} ds={data[w.dataset_id]} interactive={false}
+                          onRetype={(nv) => update(w.id, { visual: nv, size: nv.type !== w.visual.type ? defaultSize(nv) : w.size } as Partial<Widget>)}
+                          onDuplicate={(nv) => setLayout((l) => {
+                            const k = l.findIndex((x) => x.id === w.id);
+                            const copy = { ...w, id: uid(), visual: nv, orig: nv } as Widget;
+                            return [...l.slice(0, k + 1), copy, ...l.slice(k + 1)];
+                          })}
                           toolbar={
                             <div className="flex w-full flex-wrap items-center gap-0.5">
                               {handle}

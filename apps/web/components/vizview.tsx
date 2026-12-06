@@ -7,7 +7,7 @@ import { zoneOf } from "@/lib/cortex/color";
 import { fmtCompact, fmtNumber } from "@/lib/format";
 import { EChart, PALETTE, baseTextStyle, colorFor, cssVar } from "./chart";
 import { monthShort } from "@/lib/format";
-import { ExtraChart, ProgressView, zoneColor } from "./charts-extra";
+import { ExtraChart, LinearGauge, ProgressView, zoneColor } from "./charts-extra";
 
 type Row = Record<string, string | number | null>;
 
@@ -78,6 +78,7 @@ export function VizView({ spec, rows, columns }: { spec: VizSpec; rows: Row[]; c
 
 export function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
   if (v.type === "progress") return <ProgressView v={v} rows={rows} />;
+  if (v.type === "gauge" && v.gaugeStyle === "linear") return <LinearGauge v={v} rows={rows} />;
   if (["gauge", "bullet", "histogram", "box", "treemap"].includes(v.type)) return <ExtraChart v={v} rows={rows} columns={columns} />;
   return <BaseChart v={v} rows={rows} columns={columns} />;
 }

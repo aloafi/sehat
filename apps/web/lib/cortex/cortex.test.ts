@@ -183,3 +183,25 @@ describe("deterministic arrangement", () => {
     expect(r.layout.find((w) => w.id === "k")).toMatchObject({ size: "s" });
   });
 });
+
+describe("chart diversity and AI choice validation", () => {
+  const p = profileDataset(A, Acols);
+  const qs = analyze(p);
+  it("does not fill the dashboard with one chart type", () => {
+    const types = compose(qs).flatMap((s) => s.visuals.map((v) => v.type)).filter((t) => t !== "kpi");
+    const counts = new Map<string, number>();
+    types.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1));
+    expect(Math.max(...counts.values())).toBeLessThanOrEqual(2);
+    expect(counts.size).toBeGreaterThanOrEqual(4);
+  });
+  it("accepts AI picks only among compatible options and fixes the rest", async () => {
+    const { fromAi } = await import("./recommend");
+    const trend = qs.find((q) => q.task === "trend")!;
+    const cmp = qs.find((q) => q.task === "comparison")!;
+    const r = fromAi(qs, [{ title: "اختبار", items: [{ q: trend.id, type: "area" }, { q: cmp.id, type: "gauge" }, { q: "مخترع", type: "bar" }] }]);
+    expect(r.accepted).toBe(1);
+    expect(r.corrected).toBe(1);
+    expect(r.sections[0].visuals.map((v) => v.type)).toEqual(["area", cmp.candidates[0].visual.type]);
+    expect(r.sections[0].visuals[0].rec?.source).toBe("ai");
+  });
+});

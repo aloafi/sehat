@@ -93,7 +93,7 @@ export function TablesOverview({ file, tables, onReview, onCancel }: {
                   {r.id ? (
                     <span className="flex gap-2">
                       <Link href={`/data/view?id=${r.id}`} className="btn btn-outline min-h-8 px-3 text-xs">معاينة</Link>
-                      <Link href={`/explorer?id=${r.id}`} className="btn btn-tonal min-h-8 px-3 text-xs">مستكشف البيانات</Link>
+                      <Link href={`/explorer?id=${r.id}&build=1`} className="btn btn-primary min-h-8 px-3 text-xs">ابنِ لوحة</Link>
                     </span>
                   ) : <span className="text-xs text-bad">{r.error}</span>}
                 </li>

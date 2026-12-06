@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Redo2, RotateCcw, Sparkles, Undo2 } from "lucide-react";
-import type { DatasetFull, Direction, Visual, VisualType } from "@/lib/types";
+import type { DatasetFull, Direction, GaugeStyle, Visual, VisualType } from "@/lib/types";
 import { profileDataset } from "@/lib/cortex/profile";
 import { CHARTS, compatible, switchType } from "@/lib/cortex/charts";
 import { naturalAgg } from "@/lib/cortex/profile";
@@ -10,6 +10,7 @@ import { VisualChart } from "../vizview";
 import { ColorStudio } from "./color-studio";
 import { Alert, Sheet } from "../ui";
 
+export const GAUGE_STYLES: [GaugeStyle, string][] = [["pointer", "مؤشر على قوس"], ["ring", "حلقة"], ["linear", "مسطرة"], ["dial", "عدّاد بإبرة"]];
 const SCALE_TYPES: VisualType[] = ["gauge", "bullet", "progress", "kpi", "bar", "lollipop"];
 
 export function ChartEditor({ ds, visual, original, onClose, onSave }: {
@@ -71,6 +72,17 @@ export function ChartEditor({ ds, visual, original, onClose, onSave }: {
                 })}
               </div>
             </div>
+            {v.type === "gauge" && (
+              <div>
+                <p className="mb-1.5 text-sm font-medium">شكل العدّاد</p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {GAUGE_STYLES.map(([k, l]) => (
+                    <button key={k} onClick={() => set({ gaugeStyle: k })} aria-pressed={(v.gaugeStyle ?? "dial") === k}
+                      className={`rounded-xl border px-1 py-2 text-xs ${(v.gaugeStyle ?? "dial") === k ? "border-primary bg-primary-container font-medium text-on-primary-container" : "border-outline hover:border-primary"}`}>{l}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               {def.x && (
                 <label className="flex flex-col gap-1 text-sm font-medium">المحور
@@ -119,7 +131,7 @@ export function ChartEditor({ ds, visual, original, onClose, onSave }: {
 
         {tab === "colors" && (
           <ColorStudio spec={v.colors} min={min} max={max} target={v.target ?? y?.target} direction={dir}
-            onChange={(colors) => set({ colors })}
+            onChange={(colors, sc) => set({ colors, ...(sc ?? {}) })}
             onScale={SCALE_TYPES.includes(v.type) ? (s) => set({ ...s }) : undefined} />
         )}
 

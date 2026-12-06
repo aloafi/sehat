@@ -6,6 +6,8 @@ import { CheckCircle2, FileSpreadsheet, ShieldAlert, Sparkles, UploadCloud, Wand
 import { AiError, api } from "@/lib/api";
 import { applyPlan, detectTables, parseWorkbook, toDataset, type DetectedTable, type GuessType, type Parsed } from "@/lib/ingest";
 import { TablesOverview } from "./tables-overview";
+import { CleanPanel } from "./clean-panel";
+import { applyOps, type CleanOp } from "@/lib/clean";
 import type { CleanPlan } from "@/lib/types";
 import { Alert } from "./ui";
 
@@ -22,7 +24,7 @@ type State =
   | { k: "idle" }
   | { k: "tables"; file: string; tables: DetectedTable[] }
   | { k: "blocked"; file: string; findings: string[] }
-  | { k: "ready"; file: string; sheet: string; base: Parsed; auto: string[]; plan: CleanPlan | null; changes: string[]; columns: string[]; rows: Record<string, string | number | null>[]; types: Record<string, GuessType> }
+  | { k: "ready"; file: string; sheet: string; base: Parsed; planned: Parsed; ops: CleanOp[]; auto: string[]; plan: CleanPlan | null; changes: string[]; columns: string[]; rows: Record<string, string | number | null>[]; types: Record<string, GuessType> }
   | { k: "done"; id?: string; findings?: string[]; ok: boolean };
 
 export function DatasetUpload() {
@@ -54,16 +56,19 @@ export function DatasetUpload() {
     }
   }
 
-  function build(file: string, sheet: string, base: Parsed, auto: string[], plan: CleanPlan | null) {
-    const { parsed, changes } = plan ? applyPlan(base, plan) : { parsed: base, changes: [] as string[] };
-    const ds = toDataset(parsed);
+  const opsRef = useRef<CleanOp[]>([]);
+  function build(file: string, sheet: string, base: Parsed, auto: string[], plan: CleanPlan | null, ops: CleanOp[] = opsRef.current) {
+    opsRef.current = ops;
+    const { parsed: planned, changes } = plan ? applyPlan(base, plan) : { parsed: base, changes: [] as string[] };
+    const ds = toDataset(applyOps(planned, ops));
     if (!ds.rows.length) throw new Error("لا توجد صفوف بيانات بعد التنظيف");
     if (ds.rows.length > 10000) throw new Error("الحد الأقصى 10,000 صف");
     if (ds.columns.length > 50) throw new Error("الحد الأقصى 50 عموداً");
-    setSt({ k: "ready", file, sheet, base, auto, plan, changes, ...ds });
+    setSt({ k: "ready", file, sheet, base, planned, ops, auto, plan, changes, ...ds });
   }
 
   function pickTable(file: string, t: DetectedTable) {
+    opsRef.current = [];
     try {
       if (t.findings.length) return setSt({ k: "blocked", file, findings: t.findings });
       const auto = [
@@ -169,6 +174,7 @@ export function DatasetUpload() {
             {aiState === "off" && <p className="mt-2 text-xs text-muted">التنظيم الذكي يعمل بعد تفعيل مفتاح الذكاء الاصطناعي؛ طُبّق التنظيم التلقائي فقط.</p>}
             {aiState === "error" && <p className="mt-2 text-xs text-bad">تعذّر التنظيم الذكي؛ يمكنك المتابعة بالتنظيم التلقائي.</p>}
           </div>
+          <CleanPanel parsed={st.planned} ops={st.ops} onOps={(ops) => { try { build(st.file, st.sheet, st.base, st.auto, st.plan, ops); } catch (e) { setError((e as Error).message); } }} />
           <div className="grid gap-4 md:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               اسم مجموعة البيانات
@@ -227,7 +233,7 @@ export function DatasetUpload() {
                 <p className="mt-1 text-sm text-muted">تظهر للتنفيذيين بعد أن يعتمدها معتمِد آخر. يمكنك معاينتها الآن.</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {st.id && <Link href={`/data/view?id=${st.id}`} className="btn btn-primary">معاينة العرض</Link>}
-                  <Link href="/studio" className="btn btn-tonal">بناء لوحة منها</Link>
+                  {st.id && <Link href={`/explorer?id=${st.id}&build=1`} className="btn btn-tonal">ابنِ لوحة منها تلقائياً</Link>}
                   <button className="btn btn-outline" onClick={() => { setSt({ k: "idle" }); setAttest(false); setDesc(""); }}>رفع ملف آخر</button>
                 </div>
               </div>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, Database, Plus, Sparkles } from "lucide-react";
+import { ChevronLeft, Database, Plus, Table2, Wand2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { DatasetMeta } from "@/lib/types";
 import { fmtDateTime } from "@/lib/format";
@@ -50,10 +50,20 @@ export default function DataList() {
   return (
     <div>
       <PageHeader
-        title="مجموعات البيانات"
-        subtitle="أي بيانات جدولية تُرفع، ويختار الذكاء الاصطناعي أنسب طريقة لعرضها"
-        actions={me && can.upload(me.roles) ? <Link href="/upload" className="btn btn-primary"><Plus className="size-4" aria-hidden /> رفع بيانات</Link> : undefined}
+        title="البيانات"
+        subtitle="ارفعي ملف Excel، ونظّفيه، ثم ابني منه لوحة بضغطة واحدة"
+        actions={me && can.upload(me.roles) ? <Link href="/upload" className="btn btn-primary"><Plus className="size-4" aria-hidden /> رفع ملف</Link> : undefined}
       />
+      {me && can.upload(me.roles) && (
+        <ol className="mb-5 grid gap-2 sm:grid-cols-3">
+          {[["1", "ارفعي الملف", "كل الأوراق والجداول تُقرأ وتُفصل تلقائياً"], ["2", "راجعي ونظّفي", "صحّحي الأعمدة والأرقام المكتوبة كنص والصفوف الزائدة"], ["3", "ابني اللوحة", "يحلل النظام البيانات ويختار أنسب الرسوم ويرتبها"]].map(([n, t, d]) => (
+            <li key={n} className="flex items-start gap-3 rounded-2xl bg-surface-2 p-4">
+              <span className="num flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-on-primary">{n}</span>
+              <span><span className="block text-sm font-semibold">{t}</span><span className="block text-xs text-muted">{d}</span></span>
+            </li>
+          ))}
+        </ol>
+      )}
       {error && <div className="mb-4"><Alert kind="error" onClose={() => setError(null)}>{error}</Alert></div>}
       {ok && <div className="mb-4"><Alert kind="success" onClose={() => setOk(null)}>{ok}</Alert></div>}
 
@@ -87,10 +97,19 @@ export default function DataList() {
               {d.note && d.status === "rejected" && <p className="mt-1 text-xs text-bad">{d.note}</p>}
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-outline pt-4">
                 {d.status !== "rejected" && (
-                  <Link href={`/data/view?id=${d.id}`} className="btn btn-tonal min-h-10 flex-1 sm:flex-none">
-                    {d.has_viz ? <>عرض اللوحة</> : <><Sparkles className="size-4" aria-hidden /> عرض بالذكاء الاصطناعي</>}
-                    <ChevronLeft className="size-4" aria-hidden />
-                  </Link>
+                  <>
+                    {me && can.studio(me.roles) && (
+                      <Link href={`/explorer?id=${d.id}&build=1`} className="btn btn-primary min-h-10 flex-1 sm:flex-none">
+                        <Wand2 className="size-4" aria-hidden /> ابنِ لوحة
+                      </Link>
+                    )}
+                    <Link href={`/explorer?id=${d.id}`} className="btn btn-tonal min-h-10 flex-1 sm:flex-none">
+                      <Table2 className="size-4" aria-hidden /> استكشاف
+                    </Link>
+                    <Link href={`/data/view?id=${d.id}`} className="btn btn-outline min-h-10 flex-1 sm:flex-none">
+                      عرض سريع <ChevronLeft className="size-4" aria-hidden />
+                    </Link>
+                  </>
                 )}
                 {d.can_review && (
                   <>

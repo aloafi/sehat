@@ -13,7 +13,7 @@ export function ColorStudio({
   spec, min, max, target, direction, onChange, onScale,
 }: {
   spec: ColorSpec | undefined; min: number; max: number; target?: number; direction: Direction;
-  onChange: (c: ColorSpec) => void; onScale?: (s: { min?: number; max?: number; target?: number; direction?: Direction }) => void;
+  onChange: (c: ColorSpec, scale?: { direction?: Direction; target?: number }) => void; onScale?: (s: { min?: number; max?: number; target?: number; direction?: Direction }) => void;
 }) {
   const mode = spec?.mode ?? "auto";
   const zones = spec?.zones ?? [];
@@ -22,9 +22,11 @@ export function ColorStudio({
   const pct = (x: number) => `${((Math.min(Math.max(x, min), max) - min) / span) * 100}%`;
 
   const setZones = (z: ColorZone[]) => onChange({ mode: "zones", zones: normalizeZones(z, min, max) });
-  const reset = () => {
-    const d = defaultZones(direction, min, max, target);
-    onChange(d.length ? { mode: "zones", zones: d } : { mode: "auto" });
+  const reset = () => onChange({ mode: "zones", zones: defaultZones(direction, min, max, target) });
+  /** One tap: say which way is good, get green / yellow / red zones you can then drag. */
+  const pickDir = (d: Direction) => {
+    const t = d === "target" && target === undefined ? Math.round(((min + max) / 2) * 100) / 100 : target;
+    onChange({ mode: "zones", zones: defaultZones(d, min, max, t) }, { direction: d, ...(t !== target ? { target: t } : {}) });
   };
 
   function drag(i: number, e: React.PointerEvent) {
@@ -86,10 +88,20 @@ export function ColorStudio({
 
       {mode === "zones" && (
         <>
-          {direction === "undefined" || direction === "neutral" ? (
-            <p className="rounded-xl bg-warn-bg p-2 text-xs text-warn">اتجاه المؤشر غير محدد. اختاري «الأعلى أفضل» أو «الأقل أفضل» أو «الأقرب للمستهدف» قبل الاعتماد على الأخضر والأحمر.</p>
-          ) : null}
-          <div className="px-2 pt-6 pb-7">
+          <div className="rounded-2xl bg-surface-2 p-3">
+            <p className="mb-2 text-xs font-medium">ما الأفضل لهذا المؤشر؟ <span className="font-normal text-muted">(يحدد مكان الأخضر والأصفر والأحمر)</span></p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([["higher", "الأعلى أفضل", [SEMANTIC.bad, SEMANTIC.warn, SEMANTIC.good]], ["lower", "الأقل أفضل", [SEMANTIC.good, SEMANTIC.warn, SEMANTIC.bad]], ["target", "الأقرب للمستهدف", [SEMANTIC.bad, SEMANTIC.good, SEMANTIC.bad]]] as const).map(([d, l, cs]) => (
+                <button key={d} onClick={() => pickDir(d)} aria-pressed={direction === d}
+                  className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-xs ${direction === d ? "border-primary bg-primary-container/50 font-medium" : "border-outline bg-surface-1"}`}>
+                  <span className="flex h-2.5 w-full overflow-hidden rounded-full" dir="rtl">{cs.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</span>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          {!zones.length && <p className="text-xs text-muted">اختاري الاتجاه أعلاه لتظهر مناطق الألوان، ثم اسحبي الحدود لضبطها.</p>}
+          {zones.length > 0 && <div className="px-2 pt-6 pb-7">
             <div ref={bar} className="relative h-4 rounded-full" style={{ background: "var(--surface-2)" }}>
               {zones.map((z, i) => {
                 const from = i === 0 ? min : zones[i - 1].to;
@@ -107,7 +119,7 @@ export function ColorStudio({
               <span className="num absolute -bottom-6 text-[0.7rem] text-muted" style={{ insetInlineStart: 0 }}>{min}</span>
               <span className="num absolute -bottom-6 text-[0.7rem] text-muted" style={{ insetInlineEnd: 0 }}>{max}</span>
             </div>
-          </div>
+          </div>}
           <ul className="flex flex-col gap-1.5">
             {zones.map((z, i) => (
               <li key={i} className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 p-2">

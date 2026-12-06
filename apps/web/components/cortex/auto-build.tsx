@@ -4,15 +4,17 @@ import { useState } from "react";
 import Link from "next/link";
 import { CircleCheck, CircleDashed, CircleMinus, CircleX, LoaderCircle, Wand2 } from "lucide-react";
 import { AiError, api } from "@/lib/api";
-import type { DatasetFull, Visual } from "@/lib/types";
+import type { DatasetFull, VisualType } from "@/lib/types";
 import { profileDataset } from "@/lib/cortex/profile";
-import { analyze, compose, type ComposedSection } from "@/lib/cortex/recommend";
+import { aiBrief, analyze, compose, fromAi, type ComposedSection } from "@/lib/cortex/recommend";
+import { DecisionNetwork } from "./network";
 import { compatible } from "@/lib/cortex/charts";
 import { widgetsFromSections } from "@/lib/cortex/layout";
 
 type Status = "wait" | "run" | "ok" | "skip" | "fail";
 type Stage = { key: string; label: string; status: Status; note?: string };
 
+import { chartDef } from "@/lib/cortex/charts";
 const STAGES: [string, string][] = [
   ["read", "قراءة البيانات"],
   ["understand", "فهم الأعمدة"],
@@ -30,6 +32,7 @@ export function AutoBuild({ ds, onClose }: { ds: DatasetFull; onClose?: () => vo
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mix, setMix] = useState<VisualType[]>([]);
 
   const set = (key: string, status: Status, note?: string) => setStages((s) => s.map((x) => (x.key === key ? { ...x, status, note } : x)));
   const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -70,20 +73,18 @@ export function AutoBuild({ ds, onClose }: { ds: DatasetFull; onClose?: () => vo
       let sections: ComposedSection[] = compose(qs);
       let title = `لوحة ${ds.name}`;
       try {
-        const top = qs.filter((q) => q.candidates[0]).slice(0, 18).map((q) => ({ id: q.id, task: q.task, question: q.text, type: q.candidates[0].visual.type, title: q.candidates[0].visual.title, score: q.candidates[0].score, importance: q.importance }));
-        const r = await api.cortexCompose(ds.id, top);
-        const byId = new Map(qs.map((q) => [q.id, q.candidates[0]?.visual]));
-        const aiSections = (r.sections ?? [])
-          .map((s) => ({ title: String(s.title).slice(0, 60), visuals: (s.ids ?? []).map((id) => byId.get(id)).filter(Boolean).map((v) => ({ ...(v as Visual), rec: { ...(v as Visual).rec!, source: "ai" as const } })) }))
-          .filter((s) => s.visuals.length);
-        if (aiSections.length && aiSections.flatMap((s) => s.visuals).length >= 3) {
-          sections = aiSections;
+        const cols = profile.columns.map((c) => ({ name: c.name, role: c.role, kind: c.semantic.kind, type: c.physical, distinct: c.distinct, direction: c.direction }));
+        const r = await api.cortexCompose(ds.id, aiBrief(qs), cols);
+        const res = fromAi(qs, r.sections ?? []);
+        if (res.sections.flatMap((s) => s.visuals).length >= 3) {
+          sections = res.sections;
           if (r.headline) title = r.headline.slice(0, 120);
-          set(stage, "ok", r.headline ? `«${r.headline}»` : "اختار وصنّف الأقسام");
+          set(stage, "ok", `${r.headline ? `«${r.headline}» · ` : ""}قبلتُ ${res.accepted} اختياراً${res.corrected ? ` وصحّحت ${res.corrected}` : ""}`);
         } else set(stage, "skip", "لم يُعد اقتراحاً صالحاً؛ استُخدم الترتيب الحتمي");
       } catch (e) {
         set(stage, "skip", (e as AiError).code === "ai_not_configured" ? "غير مفعّل — استُخدم محرك القواعد" : "تعذّر — استُخدم محرك القواعد");
       }
+      setMix(sections.flatMap((s) => s.visuals.map((v) => v.type)));
 
       stage = "compose"; set(stage, "run"); await tick();
       const layout = widgetsFromSections(ds.id, sections);
@@ -115,6 +116,10 @@ export function AutoBuild({ ds, onClose }: { ds: DatasetFull; onClose?: () => vo
 
   return (
     <div className="flex flex-col gap-4">
+      <DecisionNetwork stages={stages} />
+      {mix.length > 0 && (
+        <p className="text-xs text-muted">أنواع العرض المختارة: {[...new Set(mix)].map((t) => `${chartDef(t)?.label ?? t} ×${mix.filter((x) => x === t).length}`).join(" · ")}</p>
+      )}
       <ol className="flex flex-col gap-1.5">
         {stages.map((s) => (
           <li key={s.key} className="flex items-start gap-2.5 rounded-xl px-2 py-1.5">

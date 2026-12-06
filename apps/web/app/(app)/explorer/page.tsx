@@ -46,8 +46,8 @@ function Explorer() {
   useEffect(() => {
     if (!id) return;
     setDs(null); setCol(null);
-    api.dataset(id).then(setDs).catch((e) => setError(e.message));
-  }, [id]);
+    api.dataset(id).then((d) => { setDs(d); if (params.get("build") === "1") setBuild(true); }).catch((e) => setError(e.message));
+  }, [id, params]);
 
   const profile = useMemo(() => (ds ? profileDataset(ds.rows, ds.columns) : null), [ds]);
   const colProfile = profile?.columns.find((c) => c.name === col);
@@ -62,7 +62,7 @@ function Explorer() {
     <div>
       <PageHeader
         title="مستكشف البيانات"
-        subtitle="الجداول المستخرجة من ملفاتك كما يراها محرك التحليل — افحصيها وصحّحي تفسير الأعمدة"
+        subtitle="افحصي الجدول، وصحّحي تفسير أي عمود، ثم دعي النظام يبني اللوحة"
         actions={
           <>
             {list && list.length > 0 && (
