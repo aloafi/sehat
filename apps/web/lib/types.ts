@@ -109,6 +109,9 @@ export type DatasetMeta = {
   name: string;
   description: string | null;
   file: string | null;
+  /** Folder = the workbook it came from, unless someone moved it. */
+  folder: string;
+  sheet: string | null;
   status: "submitted" | "published" | "rejected";
   rows: number;
   columns: DsColumn[];
@@ -137,6 +140,8 @@ export type Visual = {
   colors?: ColorSpec; labels?: boolean; rec?: Recommendation;
   /** Gauge look: classic needle dial, arc with a pointer marker, progress ring, or a straight scale. */
   gaugeStyle?: GaugeStyle;
+  /** KPI as a share of records: % of rows where `column` equals `value` (e.g. نسبة «Active»). */
+  share?: { column: string; value: string };
 };
 export type GaugeStyle = "dial" | "pointer" | "ring" | "linear";
 export type VizSpec = { headline: string; visuals: Visual[] };

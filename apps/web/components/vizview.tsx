@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { DsColumn, Visual, VizSpec } from "@/lib/types";
-import { aggregateBy, aggregateOne, defaultAgg, scatterPoints } from "@/lib/viz";
+import { aggregateBy, aggregateOne, defaultAgg, scatterPoints, shareOf } from "@/lib/viz";
 import { zoneOf } from "@/lib/cortex/color";
 import { fmtCompact, fmtNumber } from "@/lib/format";
 import { EChart, PALETTE, baseTextStyle, colorFor, cssVar } from "./chart";
@@ -31,11 +31,13 @@ export function fmt(v: number | null | undefined) {
 }
 
 export function KpiValue({ v, rows }: { v: Visual; rows: Row[] }) {
-  const val = aggregateOne(rows, v.y, v.agg ?? defaultAgg(v.y));
+  const sh = v.share ? shareOf(rows, v.share.column, v.share.value) : null;
+  const val = sh ? sh.pct : aggregateOne(rows, v.y, v.agg ?? defaultAgg(v.y));
   const z = val !== null && v.colors?.mode === "zones" ? zoneOf(val, v.colors.zones ?? []) : undefined;
   return (
     <div className="flex flex-wrap items-baseline gap-2">
-      <p className="num text-[2.1rem] leading-none font-medium tracking-tight" style={z ? { color: z.color } : undefined}>{fmt(val)}</p>
+      <p className="num text-[2.1rem] leading-none font-medium tracking-tight" style={z ? { color: z.color } : undefined}>{fmt(val)}{sh && "٪"}</p>
+      {sh && <span className="text-xs text-muted"><span className="num">{sh.hit.toLocaleString("en-US")}</span> من <span className="num">{sh.total.toLocaleString("en-US")}</span></span>}
       {z?.label && <span className="chip" style={{ background: z.color + "22", color: z.color }}>● {z.label}</span>}
       {v.target !== undefined && <span className="text-xs text-muted">المستهدف <span className="num">{fmt(v.target)}</span></span>}
     </div>

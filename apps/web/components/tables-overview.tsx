@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Layers, ShieldAlert, Table2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FolderOpen, Layers, ShieldAlert, Table2, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { mergeTables, toDataset, type DetectedTable, type GuessType } from "@/lib/ingest";
 import { Alert } from "./ui";
@@ -17,7 +17,7 @@ const typeCls: Record<GuessType, string> = {
 };
 
 type Result = { name: string; id?: string; error?: string };
-type Unit = { key: string; name: string; desc: string; columns: string[]; rows: Record<string, unknown>[] };
+type Unit = { key: string; name: string; desc: string; sheet?: string; columns: string[]; rows: Record<string, unknown>[] };
 
 /** All tables found in a workbook: each sheet and each separate table inside a sheet becomes its own dataset. */
 export function TablesOverview({ file, tables, onReview, onCancel }: {
@@ -26,7 +26,9 @@ export function TablesOverview({ file, tables, onReview, onCancel }: {
   const stem = file.replace(/\.(xlsx|csv)$/i, "");
   const usable = (t: DetectedTable) => !t.findings.length;
   const [sel, setSel] = useState<Record<string, boolean>>(() => Object.fromEntries(tables.map((t) => [t.id, usable(t) && t.numericFilled > 0])));
-  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(tables.map((t) => [t.id, `${stem} — ${t.name}`.slice(0, 120)])));
+  const generic = (n: string) => /^(csv|sheet\s*\d*|ورقة\s*\d*)$/i.test(n.trim());
+  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(tables.map((t) => [t.id, (generic(t.name) ? stem : t.name).slice(0, 120)])));
+  const [folder, setFolder] = useState(stem.slice(0, 120));
   const groups = useMemo(() => {
     const g = new Map<string, DetectedTable[]>();
     for (const t of tables) if (usable(t)) g.set(t.signature, [...(g.get(t.signature) ?? []), t]);
@@ -47,11 +49,11 @@ export function TablesOverview({ file, tables, onReview, onCancel }: {
       if (!merge[sig] || chosen.length < 2) continue;
       const ds = toDataset(mergeTables(chosen));
       chosen.forEach((t) => merged.add(t.id));
-      out.push({ key: sig, name: `${stem} — مدمج (${chosen.length} جداول)`.slice(0, 120), desc: `دُمجت من الأوراق: ${chosen.map((t) => t.sheet).join("، ")}. عمود «المصدر» يبيّن أصل كل صف.`, columns: ds.columns, rows: ds.rows });
+      out.push({ key: sig, name: `مدمج: ${chosen.map((t) => t.sheet).join(" + ")}`.slice(0, 120), desc: `دُمجت من الأوراق: ${chosen.map((t) => t.sheet).join("، ")}. عمود «المصدر» يبيّن أصل كل صف.`, columns: ds.columns, rows: ds.rows });
     }
     for (const t of tables) {
       if (!sel[t.id] || merged.has(t.id)) continue;
-      out.push({ key: t.id, name: (names[t.id] || t.name).trim(), desc: `من ملف «${file}» · الورقة «${t.sheet}» · النطاق ${t.range}`, columns: t.columns, rows: t.rows });
+      out.push({ key: t.id, name: (names[t.id] || t.name).trim(), desc: `من ملف «${file}» · الورقة «${t.sheet}» · النطاق ${t.range}`, sheet: t.sheet, columns: t.columns, rows: t.rows });
     }
     return out;
   }, [groups, merge, sel, names, tables, stem, file]);
@@ -64,7 +66,8 @@ export function TablesOverview({ file, tables, onReview, onCancel }: {
         if (!u.name) throw new Error("الاسم مطلوب");
         if (u.rows.length > 10000) throw new Error("أكثر من 10,000 صف");
         if (u.columns.length > 50) throw new Error("أكثر من 50 عموداً");
-        const r = await api.submitDataset(u.name, u.desc, file, u.columns, u.rows);
+        if (!folder.trim()) throw new Error("اسم المجلد مطلوب");
+        const r = await api.submitDataset(u.name, u.desc, file, u.columns, u.rows, folder.trim(), u.sheet);
         res.push(r.quarantined ? { name: u.name, error: `حجزه الخادم: ${(r.findings ?? []).join("، ")}` } : { name: u.name, id: r.id });
       } catch (e) {
         res.push({ name: u.name, error: (e as Error).message });
@@ -115,6 +118,12 @@ export function TablesOverview({ file, tables, onReview, onCancel }: {
       </h2>
       <p className="mt-1 text-sm text-muted">كل جدول يُحفظ كمجموعة بيانات مستقلة. اختاري الجداول، وعدّلي أسماءها، أو افتحي أي جدول لمراجعته وتنظيمه بالذكاء الاصطناعي قبل الإرسال.</p>
 
+      <label className="mt-4 flex flex-col gap-1.5 rounded-2xl bg-surface-2 p-4 text-sm font-medium">
+        <span className="flex items-center gap-2"><FolderOpen className="size-4 text-primary" aria-hidden /> المجلد الذي تُحفظ فيه جداول هذا الملف</span>
+        <input className="field" value={folder} onChange={(e) => setFolder(e.target.value)} maxLength={120} />
+        <span className="text-xs font-normal text-muted">كل جدول يظهر داخل هذا المجلد باسمه، فلا تختلط جداول الملفات المختلفة.</span>
+      </label>
+
       {groups.map(([sig, ts]) => (
         <label key={sig} className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl bg-primary-container/40 p-4 text-sm">
           <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={!!merge[sig]} onChange={(e) => setMerge({ ...merge, [sig]: e.target.checked })} />
@@ -140,8 +149,11 @@ export function TablesOverview({ file, tables, onReview, onCancel }: {
                     <span><span className="num">{t.rows.length}</span> صف</span><span>·</span><span><span className="num">{t.columns.length}</span> عمود</span>
                     {t.droppedTotals > 0 && <span className="chip bg-surface-2 text-muted">حُذف {t.droppedTotals} صف إجمالي</span>}
                   </div>
-                  <input className="field mt-2 w-full" value={names[t.id] ?? ""} maxLength={120} disabled={blocked}
-                    onChange={(e) => setNames({ ...names, [t.id]: e.target.value })} aria-label="اسم مجموعة البيانات" />
+                  <label className="mt-2 flex items-center gap-2 text-xs text-muted">
+                    <span className="shrink-0">الاسم داخل المجلد</span>
+                    <input className="field w-full text-sm text-ink" value={names[t.id] ?? ""} maxLength={120} disabled={blocked}
+                      onChange={(e) => setNames({ ...names, [t.id]: e.target.value })} aria-label="اسم مجموعة البيانات" />
+                  </label>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {t.columns.slice(0, 12).map((c) => (
                       <span key={c} className="inline-flex items-center gap-1 rounded-full border border-outline py-0.5 pr-2.5 pl-1 text-xs">

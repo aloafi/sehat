@@ -1,4 +1,5 @@
 "use client";
+import { DatasetOptions } from "@/components/dataset-options";
 
 import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "next/navigation";
@@ -221,7 +222,7 @@ function Assistant() {
                 </optgroup>
                 {datasets.length > 0 && (
                   <optgroup label="مجموعات البيانات">
-                    {datasets.map((d) => <option key={d.id} value={`ds:${d.id}`}>{d.name}</option>)}
+                    <DatasetOptions list={datasets} prefix="ds:" />
                   </optgroup>
                 )}
               </select>

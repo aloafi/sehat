@@ -98,7 +98,7 @@ export const api = {
   // flexible datasets
   datasets: () => rpc<DatasetMeta[]>("api_datasets"),
   dataset: (id: string) => rpc<DatasetFull>("api_dataset", { p_id: id, p_limit: 10000 }),
-  submitDataset: (name: string, description: string, file: string, columns: string[], rows: Record<string, unknown>[]) =>
+  submitDataset: (name: string, description: string, file: string, columns: string[], rows: Record<string, unknown>[], folder?: string, sheet?: string) =>
     rpc<{ status: string; quarantined: boolean; id?: string; findings?: string[]; columns?: DsColumn[] }>("api_submit_dataset", {
       p_name: name,
       p_description: description,
@@ -106,7 +106,12 @@ export const api = {
       p_columns: columns,
       p_rows: rows,
       p_attest: true,
+      p_folder: folder ?? null,
+      p_sheet: sheet ?? null,
     }),
+  organizeDataset: (id: string, patch: { name?: string; folder?: string }) =>
+    rpc<{ ok: boolean }>("api_organize_dataset", { p_id: id, p_name: patch.name ?? null, p_folder: patch.folder ?? null }),
+  renameFolder: (from: string, to: string) => rpc<{ ok: boolean; moved: number }>("api_rename_folder", { p_old: from, p_new: to }),
   reviewDataset: (id: string, decision: "approve" | "reject", note: string | null) =>
     rpc<{ status: string }>("api_review_dataset", { p_id: id, p_decision: decision, p_note: note }),
   updateColumn: (id: string, name: string, patch: Partial<DsColumn>) =>

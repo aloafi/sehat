@@ -1,4 +1,5 @@
 "use client";
+import { DatasetOptions } from "@/components/dataset-options";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -67,7 +68,7 @@ function Explorer() {
           <>
             {list && list.length > 0 && (
               <select className="field w-auto max-w-[18rem]" value={id} onChange={(e) => router.push(`/explorer?id=${e.target.value}`)} aria-label="الجدول">
-                {list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                <DatasetOptions list={list} />
               </select>
             )}
             {ds && canBuild && <button className="btn btn-primary" onClick={() => setBuild(true)}><Wand2 className="size-4" aria-hidden /> ابنِ لوحة تلقائياً</button>}

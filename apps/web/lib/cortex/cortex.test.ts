@@ -205,3 +205,23 @@ describe("chart diversity and AI choice validation", () => {
     expect(r.sections[0].visuals[0].rec?.source).toBe("ai");
   });
 });
+
+describe("text and status columns", () => {
+  const st = ["Active", "Active", "Inactive", "Active", "Pending"];
+  const R: Row[] = Array.from({ length: 40 }, (_, i) => ({ "الإدارة": ["المالية", "الموارد", "التقنية", "الخدمات"][i % 4], "Status": st[i % 5], "الشهر": `2026-0${(i % 6) + 1}` }));
+  const C: DsColumn[] = [{ name: "الإدارة", type: "category" }, { name: "Status", type: "category" }, { name: "الشهر", type: "date" }];
+  const p = profileDataset(R, C);
+  it("recognises a status column from its values and the favourable value", () => {
+    const s = p.columns.find((c) => c.name === "Status")!;
+    expect(s.semantic.kind).toBe("status");
+    expect(s.positive).toBe("Active");
+  });
+  it("builds a dashboard from text data alone, by counting records", () => {
+    const vs = compose(analyze(p)).flatMap((s) => s.visuals);
+    expect(vs.find((v) => v.share)?.share).toEqual({ column: "Status", value: "Active" });
+    expect(vs.some((v) => v.type === "kpi" && v.agg === "count" && !v.share)).toBe(true);
+    expect(vs.some((v) => ["donut", "treemap", "bar", "lollipop"].includes(v.type) && v.agg === "count")).toBe(true);
+    expect(vs.some((v) => v.group === "Status")).toBe(true);
+    for (const v of vs) expect(compatible(v, p).ok).toBe(true);
+  });
+});

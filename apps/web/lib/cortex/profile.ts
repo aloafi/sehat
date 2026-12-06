@@ -32,6 +32,8 @@ export type ColumnProfile = {
   distinct: number;
   stats?: NumStats;
   top?: TopValue[];
+  /** For status-like columns: the value that reads as the favourable state (e.g. Active, مكتمل). */
+  positive?: string;
   temporal?: Temporal;
   quality: { score: number; issues: string[] };
 };
@@ -100,6 +102,10 @@ export function temporal(values: string[]): Temporal | undefined {
   };
 }
 
+/** Values that make a text column a status/state column even when its header says nothing. */
+const STATUS_VALUE = /^(active|in\s*active|inactive|not active|enabled|disabled|open|closed|pending|approved|rejected|complete|completed|done|in progress|on hold|cancell?ed|delayed|on track|late|overdue|yes|no|true|false|pass|fail|failed|نشط|غير نشط|فعال|فعّال|غير فعال|مفعل|مفعّل|غير مفعل|مكتمل|غير مكتمل|منجز|غير منجز|قيد التنفيذ|قيد الإجراء|متأخر|متوقف|ملغي|ملغى|معتمد|مرفوض|بانتظار.*|مفتوح|مغلق|نعم|لا|ناجح|راسب|في الوقت|حسب الخطة|متعثر|جديد)$/i;
+export const POSITIVE_VALUE = /^(active|enabled|approved|complete|completed|done|on track|yes|true|pass|نشط|فعال|فعّال|مفعل|مفعّل|مكتمل|منجز|معتمد|نعم|ناجح|في الوقت|حسب الخطة)$/i;
+
 const ORDINAL_RE = /(\d+\s*[-–]\s*\d+|أقل من|أكثر من|فأكثر|فأقل|منخفض|متوسط|مرتفع|ضعيف|جيد|ممتاز|low|medium|high|poor|good|excellent)/i;
 
 export function profileColumn(rows: Row[], col: DsColumn): ColumnProfile {
@@ -107,7 +113,7 @@ export function profileColumn(rows: Row[], col: DsColumn): ColumnProfile {
   const present = raw.filter((v) => v !== null && v !== undefined && String(v).trim() !== "");
   const missing = raw.length - present.length;
   const distinct = new Set(present.map(String)).size;
-  const sem = classifyName(col.name, col.type);
+  let sem = classifyName(col.name, col.type);
   const issues: string[] = [];
   let score = 100;
   const missingPct = raw.length ? missing / raw.length : 0;
@@ -130,6 +136,10 @@ export function profileColumn(rows: Row[], col: DsColumn): ColumnProfile {
     top = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([value, count]) => ({ value, count }));
     const ordinalHits = [...freq.keys()].filter((k) => ORDINAL_RE.test(k)).length;
     scale = ordinalHits >= Math.max(2, Math.ceil(freq.size * 0.6)) ? "ordinal" : "nominal";
+    const statusHits = [...freq.keys()].filter((k) => STATUS_VALUE.test(k.trim())).length;
+    if (col.type === "category" && freq.size <= 8 && statusHits >= Math.max(1, Math.ceil(freq.size * 0.5)) && (sem.kind === "category" || sem.kind === "status")) {
+      sem = { ...sem, kind: "status", label: "حالة", role: "dimension", confidence: "medium", matched: sem.matched ?? "القيم" };
+    }
     const trimmed = new Set([...freq.keys()].map((k) => k.trim().replace(/\s+/g, " ").toLowerCase()));
     if (trimmed.size < freq.size) { issues.push("قيم متشابهة بصيغ مختلفة (مسافات أو أحرف)"); score -= 10; }
   } else if (col.type === "date") {
@@ -156,6 +166,7 @@ export function profileColumn(rows: Row[], col: DsColumn): ColumnProfile {
     distinct,
     stats,
     top,
+    positive: sem.kind === "status" ? top?.find((t) => POSITIVE_VALUE.test(t.value.trim()))?.value : undefined,
     temporal: temp,
     quality: { score: Math.max(0, score), issues },
   };

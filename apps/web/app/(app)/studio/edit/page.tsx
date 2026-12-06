@@ -1,4 +1,5 @@
 "use client";
+import { DatasetOptions } from "@/components/dataset-options";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -335,7 +336,7 @@ function AddPanel({ datasets, onAdd, onSection }: { datasets: DatasetMeta[]; onA
         <p className="mb-2 text-sm font-medium">1. اختاري البيانات</p>
         <select className="field" value={dsId} onChange={(e) => setDsId(e.target.value)} aria-label="مجموعة البيانات">
           <option value="">— مجموعة بيانات —</option>
-          {datasets.map((d) => <option key={d.id} value={d.id}>{d.name}{d.status === "submitted" ? " (بانتظار الاعتماد)" : ""}</option>)}
+          <DatasetOptions list={datasets} note={(d) => (d.status === "submitted" ? " (بانتظار الاعتماد)" : "")} />
         </select>
         <Link href="/upload" className="mt-2 inline-block text-xs text-primary hover:underline">رفع ملف Excel جديد</Link>
       </div>

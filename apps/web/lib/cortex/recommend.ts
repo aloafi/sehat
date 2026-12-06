@@ -101,6 +101,40 @@ export function analyze(p: DatasetProfile): Question[] {
       { type: "scatter", title: `${ms[j].display} مقابل ${ms[i].display}`, x: ms[i].name, y: ms[j].name, why: "" },
     ], p, ms[j]));
   }
+  // ---- text / status columns: the engine counts records; nothing is estimated ----
+  const cats = p.columns
+    .filter((c) => c.physical === "category" && c.role === "dimension" && c.distinct >= 2 && c.distinct <= 40 && c.distinct < Math.max(3, p.rows * 0.8))
+    .sort((a, b) => Number(b.semantic.kind === "status") - Number(a.semantic.kind === "status") || a.distinct - b.distinct);
+  if (cats.length || !ms.length) qs.push(question("q_count", "كم عدد السجلات؟", "headline", [{ type: "kpi", title: "عدد السجلات", agg: "count", why: "" }], p));
+  for (const d of cats.slice(0, 4)) {
+    if (d.semantic.kind === "status") {
+      const val = d.positive ?? d.top?.[0]?.value;
+      if (val) qs.push(question(`q_share_${d.name}`, `ما نسبة «${val}» في ${d.display}؟`, "headline", [{ type: "kpi", title: `نسبة «${val}» (${d.display})`, agg: "count", share: { column: d.name, value: val }, why: "" }], p));
+    }
+    qs.push(question(`q_cnt_${d.name}`, `كيف تتوزع السجلات حسب ${d.display}؟`, "composition", [
+      { type: "donut", title: `توزيع السجلات حسب ${d.display}`, x: d.name, agg: "count", sort: "desc", why: "" },
+      { type: "bar", title: `عدد السجلات حسب ${d.display}`, x: d.name, agg: "count", sort: "desc", limit: d.distinct > 15 ? 15 : undefined, why: "" },
+      { type: "treemap", title: `توزيع السجلات حسب ${d.display}`, x: d.name, agg: "count", why: "" },
+      { type: "lollipop", title: `عدد السجلات حسب ${d.display}`, x: d.name, agg: "count", sort: "desc", limit: d.distinct > 15 ? 15 : undefined, why: "" },
+    ], p));
+    if (t) {
+      qs.push(question(`q_cnt_trend_${d.name}`, `كيف تغيّر ${d.display} عبر الزمن؟`, "trend", [
+        ...(d.distinct <= 6 ? [
+          { type: "stacked_bar" as const, title: `${d.display} حسب الفترة`, x: t.name, group: d.name, agg: "count" as const, why: "" },
+          { type: "line" as const, title: `${d.display} عبر الزمن`, x: t.name, group: d.name, agg: "count" as const, why: "" },
+        ] : []),
+        { type: "line", title: "عدد السجلات عبر الزمن", x: t.name, agg: "count", why: "" },
+      ], p));
+    }
+  }
+  if (cats.length >= 2) {
+    const st = cats.find((c) => c.semantic.kind === "status" && c.distinct <= 12) ?? cats[0];
+    const other = cats.find((c) => c !== st)!;
+    qs.push(question(`q_cnt_mx_${other.name}_${st.name}`, `كيف يتوزع ${st.display} بين ${other.display}؟`, "matrix", [
+      { type: "stacked_bar", title: `${st.display} حسب ${other.display}`, x: other.name, group: st.name, agg: "count", why: "" },
+      { type: "heatmap", title: `${other.display} × ${st.display} (عدد السجلات)`, x: other.name, group: st.name, agg: "count", why: "" },
+    ], p));
+  }
   qs.push(question("q_detail", "ما التفاصيل الكاملة؟", "detail", [{ type: "table", title: "البيانات التفصيلية", why: "" }], p));
   return qs.filter((q) => q.candidates.length).sort((a, b) => b.importance - a.importance);
 }
@@ -145,7 +179,7 @@ function score(qid: string, v: Visual, task: Task, p: DatasetProfile, m?: Column
   const card = x ? (x.physical === "date" ? x.temporal?.periods ?? x.distinct : x.distinct) : 0;
   switch (v.type) {
     case "kpi":
-      reasons.push(`رقم واحد واضح لـ${v.title}؛ أسرع قراءة للتنفيذي`);
+      reasons.push(v.share ? `نسبة السجلات التي قيمتها «${v.share.value}» — تُحسب بعدّ الصفوف` : v.agg === "count" && !v.y ? "عدد الصفوف في الجدول" : `رقم واحد واضح لـ${v.title}؛ أسرع قراءة للتنفيذي`);
       if (m && naturalAgg(m) === "avg") lim.push("المتوسط يخفي التفاوت بين الوحدات");
       break;
     case "gauge":
@@ -225,7 +259,7 @@ export function compose(qs: Question[], max = 10): ComposedSection[] {
     if ((used[q.task] ?? 0) >= caps[q.task]) continue;
     const pick = pickDiverse(q, types);
     if (!pick) continue;
-    const yk = `${q.task}|${pick.visual.y}`;
+    const yk = `${q.task}|${pick.visual.y ?? `#${pick.visual.x ?? ""}${pick.visual.group ?? ""}${pick.visual.share?.column ?? ""}`}`;
     if (q.task !== "headline" && (seenY.get(yk) ?? 0) >= 1) continue;
     used[q.task] = (used[q.task] ?? 0) + 1;
     seenY.set(yk, (seenY.get(yk) ?? 0) + 1);

@@ -49,15 +49,16 @@ export function AutoBuild({ ds, onClose }: { ds: DatasetFull; onClose?: () => vo
 
       stage = "understand"; set(stage, "run"); await tick();
       const profile = profileDataset(ds.rows, ds.columns);
-      set(stage, "ok", `${profile.measures.length} مقياس · ${profile.dimensions.length} بُعد · ${profile.times.length} زمن`);
+      const statusCols = profile.columns.filter((c) => c.semantic.kind === "status").length;
+      set(stage, "ok", `${profile.measures.length} رقمي · ${profile.dimensions.length} نصي/تصنيفي${statusCols ? ` (منها ${statusCols} حالة)` : ""} · ${profile.times.length} زمن`);
 
       stage = "quality"; set(stage, "run"); await tick();
       set(stage, profile.quality.score >= 50 ? "ok" : "fail", `الجودة ${profile.quality.score}/100${profile.quality.issues.length ? ` · ${profile.quality.issues.length} ملاحظة` : ""}`);
-      if (!profile.measures.length) {
+      if (!profile.measures.length && !profile.dimensions.length) {
         const empty = ds.columns.filter((c) => c.type === "empty").map((c) => c.name);
         throw new Error(empty.length
           ? `لا توجد أرقام لبناء رسوم: الأعمدة ${empty.join("، ")} فارغة في هذا الملف. ارفعي الملف بعد تعبئة القيم، أو الورقة التي فيها الأرقام.`
-          : "لا يوجد عمود رقمي صالح للتحليل. إن كان فيه أرقام مخزنة كنص فصحّحي نوع العمود في مستكشف البيانات.");
+          : "لا يوجد عمود رقمي ولا تصنيفي صالح للتحليل. صحّحي أدوار الأعمدة في مستكشف البيانات.");
       }
 
       stage = "questions"; set(stage, "run"); await tick();

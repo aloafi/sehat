@@ -37,6 +37,18 @@ export function aggregateOne(rows: Row[], y: string | undefined, agg: Agg): numb
   return reduce(vals, agg, rows.length);
 }
 
+/** Share of records where a text column has a given value, in percent of filled rows. */
+export function shareOf(rows: Row[], column: string, value: string): { pct: number | null; hit: number; total: number } {
+  let hit = 0, total = 0;
+  for (const r of rows) {
+    const c = r[column];
+    if (c === null || c === undefined || String(c).trim() === "") continue;
+    total++;
+    if (String(c).trim() === value.trim()) hit++;
+  }
+  return { pct: total ? (hit / total) * 100 : null, hit, total };
+}
+
 export type Series = { name: string; data: (number | null)[] };
 export type Grouped = { categories: string[]; series: Series[] };
 

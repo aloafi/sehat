@@ -21,3 +21,8 @@
 - الإجراءات: `status`، `brief`، `viz`، `insight` (سطر القراءة تحت كل رسم، مخزّن)، `organize` (خطة تنظيف Excel)، `chat` (مؤشرات/بيانات/رسم محدد، مع ذاكرة المحادثة).
 - الأسرار المطلوبة: `ANTHROPIC_API_KEY`. اختيارية: `AI_MODEL` (الافتراضي `claude-sonnet-5-5`)، `AI_DAILY_LIMIT` (150)، `ALLOWED_ORIGINS`.
 - تقرأ البيانات بصلاحيات المستخدم نفسه؛ الحسابات كلها في قاعدة البيانات أو في الدالة، والنموذج يفسّر فقط.
+
+## dataset_folders (2026-12-06)
+- `app.dataset.folder` (one folder per uploaded workbook by default) and `app.dataset.sheet`.
+- `api_submit_dataset(..., p_folder, p_sheet)`, `api_organize_dataset(p_id, p_name, p_folder)`, `api_rename_folder(p_old, p_new)` — builders only, audited. Names only; data and approval status unchanged.
+- Edge `ai` gives the model record counts and shares for text/status columns; edge `cortex` lets the model pick a chart type per question among validated options.

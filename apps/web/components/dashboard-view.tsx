@@ -71,7 +71,7 @@ export function WidgetCard({
           <h3 className={`font-medium leading-snug ${isKpi ? "text-sm text-muted" : "text-[0.98rem]"}`}>{v.title}</h3>
           {!isKpi && ds && !("error" in ds) && (
             <p className="mt-0.5 truncate text-xs text-muted">
-              {ds.name}{v.y ? ` · ${aggName(v.agg ?? defaultAgg(v.y))} ${v.y}` : ""}{ds.synthetic ? " · بيانات تجريبية" : ""}
+              {ds.name}{v.y ? ` · ${aggName(v.agg ?? defaultAgg(v.y))} ${v.y}` : v.agg === "count" ? " · عدد السجلات" : ""}{ds.synthetic ? " · بيانات تجريبية" : ""}
             </p>
           )}
         </div>
@@ -92,7 +92,7 @@ export function WidgetCard({
         ) : isKpi ? (
           <>
             <KpiValue v={v} rows={ds.rows} />
-            <p className="mt-2 text-xs text-muted">{aggName(v.agg ?? defaultAgg(v.y))} · {v.y}{ds.synthetic ? " · تجريبية" : ""}</p>
+            <p className="mt-2 text-xs text-muted">{v.share ? `نسبة من سجلات «${v.share.column}»` : v.y ? `${aggName(v.agg ?? defaultAgg(v.y))} · ${v.y}` : "عدد السجلات"}{ds.synthetic ? " · تجريبية" : ""}</p>
           </>
         ) : v.type === "table" ? (
           <DataTable rows={ds.rows} columns={ds.columns} />

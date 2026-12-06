@@ -31,6 +31,7 @@ export function DatasetUpload() {
   const [st, setSt] = useState<State>({ k: "idle" });
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
+  const [folder, setFolder] = useState("");
   const [attest, setAttest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +78,8 @@ export function DatasetUpload() {
         ...(t.emptyColumns.length ? [`أعمدة فارغة: ${t.emptyColumns.join("، ")}`] : []),
       ];
       const stem = file.replace(/\.(xlsx|csv)$/i, "");
-      setName(/^(csv|sheet\s*\d*|ورقة\s*\d*)$/i.test(t.name) ? stem : `${stem} — ${t.name}`.slice(0, 120));
+      setName((/^(csv|sheet\s*\d*|ورقة\s*\d*)$/i.test(t.name) ? stem : t.name).slice(0, 120));
+      setFolder(stem.slice(0, 120));
       setDesc("");
       build(file, t.sheet, t.parsed, auto, null);
       organize(file, t.sheet, t.parsed, auto);
@@ -103,7 +105,7 @@ export function DatasetUpload() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.submitDataset(name.trim(), desc.trim(), st.file, st.columns, st.rows);
+      const r = await api.submitDataset(name.trim(), desc.trim(), st.file, st.columns, st.rows, folder.trim() || undefined, st.sheet);
       setSt(r.quarantined ? { k: "done", ok: false, findings: r.findings } : { k: "done", ok: true, id: r.id });
     } catch (e) {
       setError((e as Error).message);
@@ -175,7 +177,11 @@ export function DatasetUpload() {
             {aiState === "error" && <p className="mt-2 text-xs text-bad">تعذّر التنظيم الذكي؛ يمكنك المتابعة بالتنظيم التلقائي.</p>}
           </div>
           <CleanPanel parsed={st.planned} ops={st.ops} onOps={(ops) => { try { build(st.file, st.sheet, st.base, st.auto, st.plan, ops); } catch (e) { setError((e as Error).message); } }} />
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-3">
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              المجلد
+              <input className="field" value={folder} onChange={(e) => setFolder(e.target.value)} maxLength={120} />
+            </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               اسم مجموعة البيانات
               <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />

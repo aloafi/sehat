@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, Database, Plus, Table2, Wand2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, Database, FileSpreadsheet, Folder, FolderInput, Pencil, Plus, Search, Table2, Wand2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { DatasetMeta } from "@/lib/types";
 import { fmtDateTime } from "@/lib/format";
@@ -25,6 +25,44 @@ export default function DataList() {
   const [review, setReview] = useState<{ d: DatasetMeta; decision: "approve" | "reject" } | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [move, setMove] = useState<{ d: DatasetMeta; name: string; folder: string; fresh: string } | null>(null);
+  const [folderEdit, setFolderEdit] = useState<{ from: string; to: string } | null>(null);
+  const canOrganize = !!me && me.roles.some((r) => ["report_editor", "data_steward", "platform_admin"].includes(r));
+
+  // One folder per workbook (or wherever someone moved it); folders and tables sorted by name.
+  const folders = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const m = new Map<string, DatasetMeta[]>();
+    for (const d of list ?? []) {
+      const f = d.folder || "عام";
+      if (needle && ![d.name, f, d.file ?? "", d.sheet ?? ""].some((x) => x.toLowerCase().includes(needle))) continue;
+      m.set(f, [...(m.get(f) ?? []), d]);
+    }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "ar")).map(([f, ds]) => [f, ds.sort((x, y) => x.name.localeCompare(y.name, "ar"))] as const);
+  }, [list, q]);
+
+  async function saveMove() {
+    if (!move) return;
+    setBusy(true);
+    try {
+      const folder = move.fresh.trim() || move.folder;
+      await api.organizeDataset(move.d.id, { name: move.name.trim() !== move.d.name ? move.name.trim() : undefined, folder: folder !== move.d.folder ? folder : undefined });
+      setOk("حُفظ التنظيم.");
+      setMove(null);
+      load();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  async function saveFolder() {
+    if (!folderEdit) return;
+    setBusy(true);
+    try {
+      const r = await api.renameFolder(folderEdit.from, folderEdit.to.trim());
+      setOk(`أُعيدت تسمية المجلد (${r.moved} جدول).`);
+      setFolderEdit(null);
+      load();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
 
   const load = useCallback(() => {
     api.datasets().then(setList).catch((e) => setError(e.message));
@@ -67,62 +105,113 @@ export default function DataList() {
       {error && <div className="mb-4"><Alert kind="error" onClose={() => setError(null)}>{error}</Alert></div>}
       {ok && <div className="mb-4"><Alert kind="success" onClose={() => setOk(null)}>{ok}</Alert></div>}
 
-      {!list ? (
-        <div className="grid gap-3 md:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-36" />)}</div>
-      ) : list.length === 0 ? (
-        <Empty icon={<Database className="size-8" />} title="لا توجد مجموعات بيانات بعد">ارفعي أول ملف من صفحة «رفع البيانات».</Empty>
-      ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
-          {list.map((d) => (
-            <li key={d.id} className="card flex flex-col p-4 sm:p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-semibold leading-snug">{d.name}</p>
-                  {d.description && <p className="mt-1 line-clamp-2 text-sm text-muted">{d.description}</p>}
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className={`chip ${statusMeta[d.status].cls}`}>{statusMeta[d.status].label}</span>
-                  {d.synthetic && <span className="chip bg-surface-2 text-muted">تجريبية</span>}
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {d.columns.slice(0, 6).map((c) => (
-                  <span key={c.name} className="chip bg-surface-2 font-normal text-muted">{c.name} · {typeName[c.type] ?? c.type}</span>
-                ))}
-                {d.columns.length > 6 && <span className="chip bg-surface-2 text-muted">+{d.columns.length - 6}</span>}
-              </div>
-              <p className="mt-3 text-xs text-muted">
-                <span className="num">{d.rows.toLocaleString("en-US")}</span> صف · {d.created_by} · {fmtDateTime(d.created_at)}
-              </p>
-              {d.note && d.status === "rejected" && <p className="mt-1 text-xs text-bad">{d.note}</p>}
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-outline pt-4">
-                {d.status !== "rejected" && (
-                  <>
-                    {me && can.studio(me.roles) && (
-                      <Link href={`/explorer?id=${d.id}&build=1`} className="btn btn-primary min-h-10 flex-1 sm:flex-none">
-                        <Wand2 className="size-4" aria-hidden /> ابنِ لوحة
-                      </Link>
-                    )}
-                    <Link href={`/explorer?id=${d.id}`} className="btn btn-tonal min-h-10 flex-1 sm:flex-none">
-                      <Table2 className="size-4" aria-hidden /> استكشاف
-                    </Link>
-                    <Link href={`/data/view?id=${d.id}`} className="btn btn-outline min-h-10 flex-1 sm:flex-none">
-                      عرض سريع <ChevronLeft className="size-4" aria-hidden />
-                    </Link>
-                  </>
-                )}
-                {d.can_review && (
-                  <>
-                    <button className="btn btn-danger min-h-10" onClick={() => setReview({ d, decision: "reject" })}>رفض</button>
-                    <button className="btn btn-primary min-h-10" onClick={() => setReview({ d, decision: "approve" })}>اعتماد ونشر</button>
-                  </>
-                )}
-                {d.status === "submitted" && d.mine && <span className="text-xs text-muted">يعتمدها معتمِد آخر غيرك</span>}
-              </div>
-            </li>
-          ))}
-        </ul>
+      {list && list.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+            <input className="field w-full pr-9" placeholder="ابحثي باسم الجدول أو الملف أو المجلد" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث" />
+          </div>
+          <span className="text-xs text-muted"><span className="num">{folders.length}</span> مجلد · <span className="num">{list.length}</span> جدول</span>
+        </div>
       )}
+
+      {!list ? (
+        <div className="grid gap-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
+      ) : list.length === 0 ? (
+        <Empty icon={<Database className="size-8" />} title="لا توجد بيانات بعد">ارفعي أول ملف Excel، وسيُنشأ له مجلد باسمه.</Empty>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {folders.map(([f, items], fi) => (
+            <details key={f} open={fi < 4 || !!q} className="card overflow-hidden">
+              <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-surface-2 sm:px-5">
+                <Folder className="size-5 shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{f}</span>
+                  <span className="block text-xs text-muted"><span className="num">{items.length}</span> {items.length === 1 ? "جدول" : "جداول"}{items.some((d) => d.status === "submitted") ? ` · ${items.filter((d) => d.status === "submitted").length} بانتظار الاعتماد` : ""}</span>
+                </span>
+                {canOrganize && (
+                  <button className="btn btn-outline min-h-8 px-3 text-xs" onClick={(e) => { e.preventDefault(); setFolderEdit({ from: f, to: f }); }}>
+                    <Pencil className="size-3.5" aria-hidden /> <span className="hidden sm:inline">إعادة تسمية</span>
+                  </button>
+                )}
+                <ChevronDown className="size-4 text-muted" aria-hidden />
+              </summary>
+              <ul className="divide-y divide-outline border-t border-outline">
+                {items.map((d) => (
+                  <li key={d.id} className="flex flex-col gap-3 px-4 py-3 sm:px-5 lg:flex-row lg:items-center">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <FileSpreadsheet className="size-4 shrink-0 text-good" aria-hidden />
+                        <p className="font-medium leading-snug">{d.name}</p>
+                        <span className={`chip ${statusMeta[d.status].cls}`}>{statusMeta[d.status].label}</span>
+                        {d.synthetic && <span className="chip bg-surface-2 text-muted">تجريبية</span>}
+                      </div>
+                      <p className="mt-1 text-xs text-muted">
+                        {d.sheet && <>الورقة «{d.sheet}» · </>}
+                        <span className="num">{d.rows.toLocaleString("en-US")}</span> صف · <span className="num">{d.columns.length}</span> عمود
+                        {d.file && <> · الملف <span dir="auto">{d.file}</span></>} · {d.created_by} · {fmtDateTime(d.created_at)}
+                      </p>
+                      <p className="mt-1 truncate text-xs text-muted">{d.columns.slice(0, 6).map((c) => `${c.name} (${typeName[c.type] ?? c.type})`).join(" · ")}{d.columns.length > 6 ? ` · +${d.columns.length - 6}` : ""}</p>
+                      {d.note && d.status === "rejected" && <p className="mt-1 text-xs text-bad">{d.note}</p>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {d.status !== "rejected" && me && can.studio(me.roles) && (
+                        <Link href={`/explorer?id=${d.id}&build=1`} className="btn btn-primary min-h-9 px-3 text-sm"><Wand2 className="size-4" aria-hidden /> ابنِ لوحة</Link>
+                      )}
+                      {d.status !== "rejected" && <Link href={`/explorer?id=${d.id}`} className="btn btn-tonal min-h-9 px-3 text-sm"><Table2 className="size-4" aria-hidden /> استكشاف</Link>}
+                      {d.status !== "rejected" && <Link href={`/data/view?id=${d.id}`} className="btn btn-outline min-h-9 px-3 text-sm">عرض <ChevronLeft className="size-4" aria-hidden /></Link>}
+                      {canOrganize && <button className="btn btn-outline min-h-9 px-3 text-sm" onClick={() => setMove({ d, name: d.name, folder: d.folder, fresh: "" })}><FolderInput className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">تنظيم</span></button>}
+                      {d.can_review && (
+                        <>
+                          <button className="btn btn-danger min-h-9 px-3 text-sm" onClick={() => setReview({ d, decision: "reject" })}>رفض</button>
+                          <button className="btn btn-primary min-h-9 px-3 text-sm" onClick={() => setReview({ d, decision: "approve" })}>اعتماد</button>
+                        </>
+                      )}
+                      {d.status === "submitted" && d.mine && <span className="text-xs text-muted">يعتمدها معتمِد آخر</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+          {folders.length === 0 && <p className="text-sm text-muted">لا نتائج لـ«{q}».</p>}
+        </div>
+      )}
+
+      <Sheet open={!!move} onClose={() => setMove(null)} title="تنظيم الجدول">
+        {move && (
+          <div className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5 text-sm font-medium">الاسم
+              <input className="field" value={move.name} onChange={(e) => setMove({ ...move, name: e.target.value })} maxLength={120} />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">المجلد
+              <select className="field" value={move.fresh ? "__new" : move.folder} onChange={(e) => setMove({ ...move, folder: e.target.value === "__new" ? move.folder : e.target.value, fresh: e.target.value === "__new" ? " " : "" })}>
+                {folders.map(([f]) => <option key={f} value={f}>{f}</option>)}
+                <option value="__new">+ مجلد جديد…</option>
+              </select>
+            </label>
+            {move.fresh && <input className="field" placeholder="اسم المجلد الجديد" value={move.fresh.trim() ? move.fresh : ""} onChange={(e) => setMove({ ...move, fresh: e.target.value || " " })} maxLength={120} autoFocus />}
+            <p className="text-xs text-muted">يغيّر الاسم والمكان فقط؛ البيانات وحالة الاعتماد لا تتغير.</p>
+            <div className="flex gap-2">
+              <button className="btn btn-outline flex-1" onClick={() => setMove(null)} disabled={busy}>إلغاء</button>
+              <button className="btn btn-primary flex-1" disabled={busy || !move.name.trim() || (!!move.fresh && !move.fresh.trim())} onClick={saveMove}>{busy ? "جارٍ…" : "حفظ"}</button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={!!folderEdit} onClose={() => setFolderEdit(null)} title="إعادة تسمية المجلد">
+        {folderEdit && (
+          <div className="flex flex-col gap-4">
+            <input className="field" value={folderEdit.to} onChange={(e) => setFolderEdit({ ...folderEdit, to: e.target.value })} maxLength={120} autoFocus aria-label="اسم المجلد" />
+            <p className="text-xs text-muted">تنتقل كل جداول «{folderEdit.from}» إلى الاسم الجديد. إن كان الاسم لمجلد موجود فتُدمج فيه.</p>
+            <div className="flex gap-2">
+              <button className="btn btn-outline flex-1" onClick={() => setFolderEdit(null)} disabled={busy}>إلغاء</button>
+              <button className="btn btn-primary flex-1" disabled={busy || !folderEdit.to.trim() || folderEdit.to.trim() === folderEdit.from} onClick={saveFolder}>{busy ? "جارٍ…" : "حفظ"}</button>
+            </div>
+          </div>
+        )}
+      </Sheet>
 
       <Sheet open={!!review} onClose={() => { setReview(null); setNote(""); }} title={review?.decision === "approve" ? "اعتماد ونشر البيانات" : "رفض البيانات"}>
         {review && (
