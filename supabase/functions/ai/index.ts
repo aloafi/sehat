@@ -7,7 +7,8 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const AI_KEY = Deno.env.get("ANTHROPIC_API_KEY");
+// Key comes from the env secret, or from Supabase Vault (svc_ai_key, service role only).
+let AI_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? null;
 const MODEL = Deno.env.get("AI_MODEL") ?? "claude-sonnet-5-5";
 const DAILY_LIMIT = Number(Deno.env.get("AI_DAILY_LIMIT") ?? "150");
 const ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") ?? "https://sehat-eta.vercel.app,http://localhost:3000,http://localhost:3100")
@@ -331,6 +332,7 @@ Deno.serve(async (req) => {
     const uid = u.user.id;
     const svc = createClient(SB_URL, SB_SERVICE, { auth: { persistSession: false } });
     const gate = await rpc<{ active: boolean; can_ai: boolean; used_today: number }>(svc, "svc_ai_gate", { p_user: uid });
+    if (!AI_KEY) { const { data: k } = await svc.rpc("svc_ai_key"); AI_KEY = (k as string | null) || null; }
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action ?? "");

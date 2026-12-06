@@ -40,12 +40,12 @@ export class AiError extends Error {
   }
 }
 
-async function ai<T>(body: Record<string, unknown>): Promise<T> {
+async function ai<T>(body: Record<string, unknown>, fn = "ai"): Promise<T> {
   const sb = getSupabase();
   const { data: s } = await sb.auth.getSession();
   const token = s.session?.access_token;
   if (!token) throw new AiError("auth", "يلزم تسجيل الدخول");
-  const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/ai`;
+  const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/${fn}`;
   let r: Response;
   try {
     r = await fetch(url, {
@@ -109,6 +109,8 @@ export const api = {
     }),
   reviewDataset: (id: string, decision: "approve" | "reject", note: string | null) =>
     rpc<{ status: string }>("api_review_dataset", { p_id: id, p_decision: decision, p_note: note }),
+  updateColumn: (id: string, name: string, patch: Partial<DsColumn>) =>
+    rpc<DsColumn[]>("api_update_dataset_column", { p_id: id, p_name: name, p_patch: patch }),
   deleteDataset: (id: string) => rpc<void>("api_delete_dataset", { p_id: id }),
   saveViz: (id: string, viz: VizSpec, source: string) => rpc<void>("api_save_viz", { p_id: id, p_viz: viz, p_source: source }),
 
@@ -128,6 +130,12 @@ export const api = {
   aiOrganize: (sheet: string, columns: string[], sample: unknown[]) => ai<{ plan: CleanPlan }>({ action: "organize", sheet, columns, sample }),
   widgetConversation: (key: string) =>
     rpc<{ id: string; messages: ChatMsg[] } | null>("api_widget_conversation", { p_key: key }),
+
+  // Cortex (AI chooses among deterministic candidates; never invents numbers)
+  cortexCompose: (datasetId: string, candidates: unknown[]) =>
+    ai<{ headline?: string; sections?: { title: string; ids: string[] }[] }>({ action: "compose", dataset_id: datasetId, candidates }, "cortex"),
+  cortexOptimize: (dashboardId: string, widgets: unknown[]) =>
+    ai<{ proposal: import("./cortex/layout").Proposal }>({ action: "optimize", dashboard_id: dashboardId, widgets }, "cortex"),
 
   // dashboards
   dashboards: () => rpc<DashboardMeta[]>("api_dashboards"),

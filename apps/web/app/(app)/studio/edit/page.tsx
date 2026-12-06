@@ -13,10 +13,14 @@ import {
 } from "lucide-react";
 import { AiError, api } from "@/lib/api";
 import type { DatasetFull, DatasetMeta, Dashboard, Visual, Widget, WidgetSize } from "@/lib/types";
-import { VISUAL_TYPES, defaultAgg, fallbackViz, visualProblem } from "@/lib/viz";
+import { defaultAgg } from "@/lib/viz";
+import { chartDef } from "@/lib/cortex/charts";
+import { profileDataset } from "@/lib/cortex/profile";
+import { analyze, compose, SIZE_FOR } from "@/lib/cortex/recommend";
+import { OptimizeDialog } from "@/components/cortex/optimize";
 import { Alert, Sheet, Skeleton } from "@/components/ui";
 import { DashboardView, WidgetCard, sizeClass, useDatasets } from "@/components/dashboard-view";
-import { VisualChart } from "@/components/vizview";
+import { ChartEditor } from "@/components/cortex/chart-editor";
 
 const SIZES: { k: WidgetSize; label: string }[] = [
   { k: "s", label: "ربع" },
@@ -25,7 +29,7 @@ const SIZES: { k: WidgetSize; label: string }[] = [
   { k: "full", label: "كامل" },
 ];
 const uid = () => Math.random().toString(36).slice(2, 10);
-const defaultSize = (v: Visual): WidgetSize => (v.type === "kpi" ? "s" : v.type === "heatmap" || v.type === "table" ? "full" : "m");
+const defaultSize = (v: Visual): WidgetSize => SIZE_FOR[v.type] ?? "m";
 
 export default function Page() {
   return (
@@ -50,6 +54,8 @@ function Editor() {
   const [panel, setPanel] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [datasets, setDatasets] = useState<DatasetMeta[]>([]);
+  const [optimize, setOptimize] = useState(false);
+  const [undoLayout, setUndoLayout] = useState<Widget[] | null>(null);
   const first = useRef(true);
 
   useEffect(() => {
@@ -105,7 +111,7 @@ function Editor() {
     return [...l.slice(0, i + 1), c, ...l.slice(i + 1)];
   });
   const addCharts = (dsId: string, visuals: Visual[]) => {
-    setLayout((l) => [...l, ...visuals.map((v) => ({ id: uid(), kind: "chart" as const, dataset_id: dsId, size: defaultSize(v), visual: v }))]);
+    setLayout((l) => [...l, ...visuals.map((v) => ({ id: uid(), kind: "chart" as const, dataset_id: dsId, size: defaultSize(v), visual: v, orig: v }))]);
     setOk(`أُضيف ${visuals.length === 1 ? "رسم" : `${visuals.length} عناصر`} إلى اللوحة.`);
     setPanel(false);
   };
@@ -155,6 +161,8 @@ function Editor() {
               <span className={`chip ${dash.status === "published" ? "bg-good-bg text-good" : dash.status === "changed" ? "bg-warn-bg text-warn" : "bg-surface-2 text-muted"}`}>
                 {dash.status === "published" ? "منشورة" : dash.status === "changed" ? "تعديلات غير منشورة" : "مسودة"}
               </span>
+              <button className="btn btn-tonal" onClick={() => setOptimize(true)} disabled={layout.filter((w) => w.kind === "chart").length < 2}><Sparkles className="size-4" aria-hidden /> رتّب لوحة المعلومات بالذكاء الاصطناعي</button>
+              {undoLayout && <button className="btn btn-outline" onClick={() => { setLayout(undoLayout); setUndoLayout(null); setOk("أُعيد الترتيب السابق."); }}>تراجع عن الترتيب</button>}
               <button className={`btn ${preview ? "btn-tonal" : "btn-outline"}`} onClick={() => setPreview((p) => !p)}><Eye className="size-4" aria-hidden /> {preview ? "العودة للتحرير" : "معاينة"}</button>
               {dash.can_publish && (
                 <button className="btn btn-primary" onClick={publish} disabled={layout.length === 0 || dash.status === "published"}>
@@ -235,14 +243,19 @@ function Editor() {
           <Plus className="size-5" aria-hidden /> إضافة
         </button>
       )}
+      {optimize && (
+        <OptimizeDialog dashboardId={id} layout={layout} data={data} onClose={() => setOptimize(false)}
+          onApply={(next) => { setUndoLayout(layout); setLayout(next); setOptimize(false); setOk("طُبّق الترتيب المقترح. يمكنك التراجع."); }} />
+      )}
       <Sheet open={panel} onClose={() => setPanel(false)} title="إضافة إلى اللوحة">
         <AddPanel datasets={datasets} onAdd={addCharts} onSection={() => { addSection(); setPanel(false); }} />
       </Sheet>
 
-      {editW && editW.kind === "chart" && (
-        <WidgetEditor
-          widget={editW}
-          ds={data[editW.dataset_id]}
+      {editW && editW.kind === "chart" && data[editW.dataset_id] && !("error" in data[editW.dataset_id]!) && (
+        <ChartEditor
+          ds={data[editW.dataset_id] as DatasetFull}
+          visual={editW.visual}
+          original={editW.orig}
           onClose={() => setEditing(null)}
           onSave={(v) => { update(editW.id, { visual: v }); setEditing(null); }}
         />
@@ -298,7 +311,7 @@ function AddPanel({ datasets, onAdd, onSection }: { datasets: DatasetMeta[]; onA
     api.dataset(dsId).then((d) => {
       setDs(d);
       if (d.viz?.visuals?.length) { setSugg(d.viz.visuals); setSrc(d.viz_source === "ai" ? "ai" : "auto"); }
-      else { setSugg(fallbackViz(d.columns, d.name).visuals); setSrc("auto"); }
+      else { setSugg(compose(analyze(profileDataset(d.rows, d.columns)), 12).flatMap((x) => x.visuals)); setSrc("auto"); }
     }).catch((e) => setNote(e.message));
   }, [dsId]);
 
@@ -332,11 +345,11 @@ function AddPanel({ datasets, onAdd, onSection }: { datasets: DatasetMeta[]; onA
           {note && <p className="mb-2 text-xs text-muted">{note}</p>}
           {!sugg ? <Skeleton className="h-32" /> : (
             <>
-              <p className="mb-2 text-xs text-muted">{src === "ai" ? "اختيار الذكاء الاصطناعي لأفضل عرض:" : "اقتراح تلقائي حسب أنواع الأعمدة:"}</p>
+              <p className="mb-2 text-xs text-muted">{src === "ai" ? "اختيار الذكاء الاصطناعي لأفضل عرض:" : "ترتيب محرك Cortex (أسئلة تحليلية ← أفضل رسم لكل سؤال):"}</p>
               <ul className="flex flex-col gap-1.5">
                 {sugg.map((v, i) => (
                   <li key={i} className="flex items-center gap-2 rounded-xl border border-outline p-2">
-                    <span className="chip shrink-0 bg-surface-2 text-muted">{VISUAL_TYPES.find((t) => t.type === v.type)?.label}</span>
+                    <span className="chip shrink-0 bg-surface-2 text-muted">{chartDef(v.type)?.label}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm">{v.title}</p>
                       <p className="truncate text-[0.7rem] text-muted">{v.why}</p>
@@ -356,86 +369,5 @@ function AddPanel({ datasets, onAdd, onSection }: { datasets: DatasetMeta[]; onA
 
       <button className="btn btn-outline" onClick={onSection}><Heading className="size-4" aria-hidden /> إضافة عنوان قسم</button>
     </div>
-  );
-}
-
-function WidgetEditor({ widget, ds, onClose, onSave }: {
-  widget: Extract<Widget, { kind: "chart" }>; ds: DatasetFull | { error: string } | undefined; onClose: () => void; onSave: (v: Visual) => void;
-}) {
-  const [v, setV] = useState<Visual>(widget.visual);
-  const cols = ds && !("error" in ds) ? ds.columns : [];
-  const problem = useMemo(() => (cols.length ? visualProblem(v, cols) : null), [v, cols]);
-  const set = (p: Partial<Visual>) => setV((x) => ({ ...x, ...p }));
-  const opt = (types: string[]) => cols.filter((c) => types.includes(c.type));
-  const needX = !["kpi", "table"].includes(v.type);
-  const needGroup = ["line", "stacked_bar", "heatmap"].includes(v.type);
-  const xTypes = v.type === "scatter" ? ["number"] : v.type === "line" ? ["date"] : v.type === "donut" ? ["category"] : ["category", "date"];
-
-  return (
-    <Sheet open onClose={onClose} title="تعديل الرسم">
-      <div className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-sm font-medium">العنوان
-          <input className="field" value={v.title} onChange={(e) => set({ title: e.target.value })} maxLength={80} />
-        </label>
-        <div>
-          <p className="mb-1.5 text-sm font-medium">نوع العرض</p>
-          <div className="flex flex-wrap gap-1.5">
-            {VISUAL_TYPES.map((t) => (
-              <button key={t.type} onClick={() => set({ type: t.type })} aria-pressed={v.type === t.type}
-                className={`chip min-h-9 border px-3 text-sm ${v.type === t.type ? "border-transparent bg-primary text-on-primary" : "border-outline-strong text-muted"}`}>{t.label}</button>
-            ))}
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {needX && (
-            <label className="flex flex-col gap-1 text-sm font-medium">المحور
-              <select className="field" value={v.x ?? ""} onChange={(e) => set({ x: e.target.value || undefined })}>
-                <option value="">—</option>{opt(xTypes).map((c) => <option key={c.name}>{c.name}</option>)}
-              </select>
-            </label>
-          )}
-          {v.type !== "table" && (
-            <label className="flex flex-col gap-1 text-sm font-medium">القيمة
-              <select className="field" value={v.y ?? ""} onChange={(e) => set({ y: e.target.value || undefined, agg: defaultAgg(e.target.value) })}>
-                <option value="">—</option>{opt(["number"]).map((c) => <option key={c.name}>{c.name}</option>)}
-              </select>
-            </label>
-          )}
-          {needGroup && (
-            <label className="flex flex-col gap-1 text-sm font-medium">التقسيم {v.type === "line" && <span className="text-xs font-normal text-muted">(اختياري)</span>}
-              <select className="field" value={v.group ?? ""} onChange={(e) => set({ group: e.target.value || undefined })}>
-                <option value="">—</option>{opt(["category"]).map((c) => <option key={c.name}>{c.name}</option>)}
-              </select>
-            </label>
-          )}
-          {v.type !== "table" && v.type !== "scatter" && (
-            <label className="flex flex-col gap-1 text-sm font-medium">التجميع
-              <select className="field" value={v.agg ?? defaultAgg(v.y)} onChange={(e) => set({ agg: e.target.value as Visual["agg"] })}>
-                <option value="sum">مجموع</option><option value="avg">متوسط</option><option value="count">عدد الصفوف</option><option value="max">أعلى</option><option value="min">أدنى</option>
-              </select>
-            </label>
-          )}
-          {(v.type === "bar" || v.type === "stacked_bar") && (
-            <>
-              <label className="flex flex-col gap-1 text-sm font-medium">الترتيب
-                <select className="field" value={v.sort ?? "none"} onChange={(e) => set({ sort: e.target.value as Visual["sort"] })}>
-                  <option value="desc">من الأعلى</option><option value="asc">من الأدنى</option><option value="none">كما في البيانات</option>
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-sm font-medium">أقصى عدد فئات
-                <input type="number" min={3} max={30} className="field" value={v.limit ?? 15} onChange={(e) => set({ limit: Number(e.target.value) })} />
-              </label>
-            </>
-          )}
-        </div>
-        {problem ? <Alert kind="error">{problem}</Alert> : ds && !("error" in ds) && v.type !== "kpi" && v.type !== "table" && (
-          <div className="rounded-xl border border-outline p-2"><VisualChart v={v} rows={ds.rows} columns={ds.columns} /></div>
-        )}
-        <div className="flex gap-2">
-          <button className="btn btn-outline flex-1" onClick={onClose}>إلغاء</button>
-          <button className="btn btn-primary flex-1" disabled={!!problem} onClick={() => onSave({ ...v, why: v.why || "اختيار يدوي" })}>حفظ</button>
-        </div>
-      </div>
-    </Sheet>
   );
 }

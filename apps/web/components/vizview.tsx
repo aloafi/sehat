@@ -3,9 +3,11 @@
 import { useMemo, useState } from "react";
 import type { DsColumn, Visual, VizSpec } from "@/lib/types";
 import { aggregateBy, aggregateOne, defaultAgg, scatterPoints } from "@/lib/viz";
+import { zoneOf } from "@/lib/cortex/color";
 import { fmtCompact, fmtNumber } from "@/lib/format";
 import { EChart, PALETTE, baseTextStyle, colorFor, cssVar } from "./chart";
 import { monthShort } from "@/lib/format";
+import { ExtraChart, ProgressView, zoneColor } from "./charts-extra";
 
 type Row = Record<string, string | number | null>;
 
@@ -29,7 +31,15 @@ export function fmt(v: number | null | undefined) {
 }
 
 export function KpiValue({ v, rows }: { v: Visual; rows: Row[] }) {
-  return <p className="num text-[2.1rem] leading-none font-medium tracking-tight">{fmt(aggregateOne(rows, v.y, v.agg ?? defaultAgg(v.y)))}</p>;
+  const val = aggregateOne(rows, v.y, v.agg ?? defaultAgg(v.y));
+  const z = val !== null && v.colors?.mode === "zones" ? zoneOf(val, v.colors.zones ?? []) : undefined;
+  return (
+    <div className="flex flex-wrap items-baseline gap-2">
+      <p className="num text-[2.1rem] leading-none font-medium tracking-tight" style={z ? { color: z.color } : undefined}>{fmt(val)}</p>
+      {z?.label && <span className="chip" style={{ background: z.color + "22", color: z.color }}>● {z.label}</span>}
+      {v.target !== undefined && <span className="text-xs text-muted">المستهدف <span className="num">{fmt(v.target)}</span></span>}
+    </div>
+  );
 }
 
 export function VizView({ spec, rows, columns }: { spec: VizSpec; rows: Row[]; columns: DsColumn[] }) {
@@ -67,6 +77,12 @@ export function VizView({ spec, rows, columns }: { spec: VizSpec; rows: Row[]; c
 }
 
 export function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
+  if (v.type === "progress") return <ProgressView v={v} rows={rows} />;
+  if (["gauge", "bullet", "histogram", "box", "treemap"].includes(v.type)) return <ExtraChart v={v} rows={rows} columns={columns} />;
+  return <BaseChart v={v} rows={rows} columns={columns} />;
+}
+
+function BaseChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
   const { option, height } = useMemo(() => {
     const muted = cssVar("--muted");
     const outline = cssVar("--outline");
@@ -132,12 +148,14 @@ export function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; colu
       };
     }
 
-    const horizontal = v.type === "bar" && !columns.find((c) => c.name === v.x && c.type === "date") && g.categories.length > 6;
-    const isLine = v.type === "line";
+    const horizontal = (v.type === "bar" || v.type === "lollipop") && !columns.find((c) => c.name === v.x && c.type === "date") && g.categories.length > 6;
+    const isLine = v.type === "line" || v.type === "area";
+    const lolli = v.type === "lollipop";
+    const single = v.colors?.mode === "single" && v.colors.color ? v.colors.color : undefined;
     const stacked = v.type === "stacked_bar";
     const series = g.series.map((s, si) => ({
       name: s.name,
-      color: multi ? colorFor(s.name) : PALETTE[si],
+      color: multi ? colorFor(s.name) : single ?? PALETTE[si],
       type: isLine ? "line" : "bar",
       data: s.data,
       smooth: isLine ? 0.25 : undefined,
@@ -146,10 +164,17 @@ export function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; colu
       stack: stacked ? "t" : undefined,
       barMaxWidth: 26,
       connectNulls: isLine,
-      itemStyle: !isLine ? { borderRadius: stacked ? 0 : horizontal ? [6, 0, 0, 6] : [6, 6, 0, 0] } : undefined,
-      areaStyle: isLine && g.series.length === 1 ? { opacity: 0.12 } : undefined,
+      barWidth: lolli ? 3 : undefined,
+      itemStyle: !isLine
+        ? { borderRadius: stacked || lolli ? 0 : horizontal ? [6, 0, 0, 6] : [6, 6, 0, 0], ...(v.colors?.mode === "zones" && !multi ? { color: (p: { value: number }) => zoneColor(v, p.value) ?? single ?? PALETTE[0] } : {}) }
+        : undefined,
+      areaStyle: isLine && (v.type === "area" || g.series.length === 1) ? { opacity: v.type === "area" ? 0.35 : 0.12 } : undefined,
       label: !isLine && !stacked && g.series.length === 1 && g.categories.length <= 15 ? { show: true, position: horizontal ? "left" : "top", color: muted, fontSize: 11, formatter: (p: { value: number }) => fmt(p.value) } : undefined,
     }));
+    if (lolli) {
+      (series as unknown[]).push({ type: "scatter", data: g.series[0].data, symbolSize: 12, color: single ?? PALETTE[0], z: 3, label: { show: g.categories.length <= 15, position: horizontal ? "left" : "top", color: muted, fontSize: 11, formatter: (p: { value: number }) => fmt(p.value) } });
+      (series[0] as { label?: unknown }).label = undefined;
+    }
     const catAxis = { type: "category", data: labels, inverse: true, axisTick: { show: false }, axisLine: { lineStyle: { color: outline } }, axisLabel: { color: horizontal ? ink : muted, hideOverlap: true } };
     const valAxis = { type: "value", min: (e: { min: number }) => Math.min(0, e.min), name: yName, nameTextStyle: { color: muted, fontSize: 11, align: "right" as const }, splitLine: { lineStyle: { color: outline } }, axisLabel: { color: muted, formatter: (x: number) => fmt(x) } };
     return {

@@ -2,12 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import * as echarts from "echarts/core";
-import { BarChart, HeatmapChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
-import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
+import { BarChart, BoxplotChart, GaugeChart, HeatmapChart, LineChart, PieChart, ScatterChart, TreemapChart } from "echarts/charts";
+import { GraphicComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
 import type { EChartsCoreOption } from "echarts/core";
 
-echarts.use([LineChart, BarChart, PieChart, ScatterChart, HeatmapChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, VisualMapComponent, SVGRenderer]);
+echarts.use([LineChart, BarChart, PieChart, ScatterChart, HeatmapChart, GaugeChart, BoxplotChart, TreemapChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, MarkAreaComponent, GraphicComponent, VisualMapComponent, SVGRenderer]);
 
 /** Google data-viz palette: distinct hues, readable on white and dark. */
 export const PALETTE = ["#1a73e8", "#e8710a", "#12b5cb", "#d93025", "#9334e6", "#188038", "#f9ab00", "#e52592", "#5f6368", "#7cb342", "#a142f4", "#00897b"];

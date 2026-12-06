@@ -96,7 +96,13 @@ export type SubmitResult = {
 };
 
 export type ColType = "number" | "date" | "category" | "text" | "empty";
-export type DsColumn = { name: string; type: ColType; distinct?: number; filled?: number };
+export type Direction = "higher" | "lower" | "target" | "neutral" | "undefined";
+export type ColRole = "measure" | "dimension" | "time" | "identifier" | "target" | "text";
+/** Column metadata. `type` comes from the server; the rest are user-confirmed overrides (originals untouched). */
+export type DsColumn = {
+  name: string; type: ColType; distinct?: number; filled?: number;
+  display?: string; role?: ColRole; semantic?: string; unit?: string; direction?: Direction; target?: number; confirmed?: boolean;
+};
 
 export type DatasetMeta = {
   id: string;
@@ -117,9 +123,19 @@ export type DatasetMeta = {
   can_review: boolean;
 };
 
-export type VisualType = "kpi" | "line" | "bar" | "stacked_bar" | "donut" | "scatter" | "heatmap" | "table";
+export type VisualType =
+  | "kpi" | "line" | "area" | "bar" | "lollipop" | "stacked_bar" | "donut" | "treemap"
+  | "scatter" | "heatmap" | "histogram" | "box" | "gauge" | "bullet" | "progress" | "table";
 export type Agg = "sum" | "avg" | "count" | "min" | "max";
-export type Visual = { type: VisualType; title: string; x?: string; y?: string; group?: string; agg?: Agg; sort?: "asc" | "desc" | "none"; limit?: number; why: string };
+export type ColorZone = { to: number; color: string; label?: string };
+export type ColorSpec = { mode: "auto" | "single" | "zones"; color?: string; zones?: ColorZone[] };
+export type Recommendation = { source: "engine" | "ai" | "user"; score?: number; reasons?: string[]; alternatives?: VisualType[]; limitations?: string[] };
+export type Visual = {
+  type: VisualType; title: string; subtitle?: string; x?: string; y?: string; group?: string; agg?: Agg;
+  sort?: "asc" | "desc" | "none"; limit?: number; why: string;
+  min?: number; max?: number; target?: number; direction?: Direction;
+  colors?: ColorSpec; labels?: boolean; rec?: Recommendation;
+};
 export type VizSpec = { headline: string; visuals: Visual[] };
 
 export type DatasetFull = {
@@ -147,7 +163,7 @@ export type ChatMsg = { role: "user" | "assistant"; content: string; at?: string
 export type WidgetSize = "s" | "m" | "l" | "full";
 export type Widget =
   | { id: string; kind: "section"; title: string; size: "full" }
-  | { id: string; kind: "chart"; dataset_id: string; size: WidgetSize; visual: Visual };
+  | { id: string; kind: "chart"; dataset_id: string; size: WidgetSize; visual: Visual; orig?: Visual };
 export type DashboardMeta = {
   id: string; title: string; description: string | null; status: "draft" | "published" | "changed";
   is_home: boolean; updated_at: string; published_at: string | null; widgets: number; can_edit: boolean; can_publish: boolean;
