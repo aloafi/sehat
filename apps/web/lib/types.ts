@@ -138,5 +138,26 @@ export type DatasetFull = {
 };
 
 export type Conversation = { id: string; title: string; scope: AiScope | null; updated_at: string };
-export type AiScope = { type: "kpi"; org: string | null; period: string | null } | { type: "dataset"; id: string };
+export type AiScope =
+  | { type: "kpi"; org: string | null; period: string | null }
+  | { type: "dataset"; id: string }
+  | { type: "widget"; key: string; dashboard_id: string; widget_id: string };
 export type ChatMsg = { role: "user" | "assistant"; content: string; at?: string };
+
+export type WidgetSize = "s" | "m" | "l" | "full";
+export type Widget =
+  | { id: string; kind: "section"; title: string; size: "full" }
+  | { id: string; kind: "chart"; dataset_id: string; size: WidgetSize; visual: Visual };
+export type DashboardMeta = {
+  id: string; title: string; description: string | null; status: "draft" | "published" | "changed";
+  is_home: boolean; updated_at: string; published_at: string | null; widgets: number; can_edit: boolean; can_publish: boolean;
+};
+export type Dashboard = {
+  id: string; title: string; description: string | null; layout: Widget[]; status: DashboardMeta["status"];
+  is_home: boolean; version?: number; mode: "view" | "edit" | "preview"; can_publish?: boolean; can_edit?: boolean;
+  published_at?: string | null; updated_at?: string;
+};
+export type CleanPlan = {
+  dataset_name?: string; description?: string; rename?: Record<string, string>; drop_columns?: string[];
+  drop_rows_where_first_contains?: string[]; unpivot?: { id_columns?: string[]; variable_name?: string; value_name?: string }; notes?: string[];
+};

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  --font-sans: "Roboto", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
 
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
@@ -23,53 +23,54 @@
   --color-bad-bg: var(--bad-bg);
   --color-gold: var(--gold);
 
-  --radius-card: 1.25rem;
+  --radius-card: 0.75rem;
 }
 
 :root {
-  --primary: #0b6b67;
+  /* Google Material 3 (baseline Google palette) */
+  --primary: #0b57d0;
   --on-primary: #ffffff;
-  --primary-container: #d3efec;
-  --on-primary-container: #05312f;
-  --surface: #f4f6f5;
+  --primary-container: #d3e3fd;
+  --on-primary-container: #041e49;
+  --surface: #f8fafd;
   --surface-1: #ffffff;
-  --surface-2: #eef2f1;
-  --surface-3: #e3e9e7;
-  --outline: #dbe2e0;
-  --outline-strong: #b9c4c1;
-  --ink: #142120;
-  --muted: #5a6a67;
-  --good: #1a7443;
-  --good-bg: #dff3e7;
-  --warn: #9a5b00;
-  --warn-bg: #fdf0d9;
+  --surface-2: #f0f4f9;
+  --surface-3: #e9eef6;
+  --outline: #e1e3e1;
+  --outline-strong: #c4c7c5;
+  --ink: #1f1f1f;
+  --muted: #444746;
+  --good: #146c2e;
+  --good-bg: #c4eed0;
+  --warn: #8a4a00;
+  --warn-bg: #ffdf99;
   --bad: #b3261e;
-  --bad-bg: #fbe3e1;
-  --gold: #8c6d22;
+  --bad-bg: #f9dedc;
+  --gold: #b06000;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --primary: #6fd3cb;
-    --on-primary: #00302d;
-    --primary-container: #0f4a47;
-    --on-primary-container: #c9f1ec;
-    --surface: #0d1312;
-    --surface-1: #151c1b;
-    --surface-2: #1c2524;
-    --surface-3: #25302e;
-    --outline: #2b3634;
-    --outline-strong: #3c4a47;
-    --ink: #e5ecea;
-    --muted: #9aaba8;
-    --good: #7fd8a2;
-    --good-bg: #133a25;
-    --warn: #f2c06b;
-    --warn-bg: #3d2c0b;
-    --bad: #ffb4ab;
-    --bad-bg: #4a1714;
-    --gold: #e2c47b;
+    --primary: #a8c7fa;
+    --on-primary: #062e6f;
+    --primary-container: #0842a0;
+    --on-primary-container: #d3e3fd;
+    --surface: #131314;
+    --surface-1: #1e1f20;
+    --surface-2: #282a2c;
+    --surface-3: #333537;
+    --outline: #37393b;
+    --outline-strong: #444746;
+    --ink: #e3e3e3;
+    --muted: #c4c7c5;
+    --good: #6dd58c;
+    --good-bg: #0f5223;
+    --warn: #ffb95c;
+    --warn-bg: #4a2800;
+    --bad: #f2b8b5;
+    --bad-bg: #601410;
+    --gold: #ffb95c;
     color-scheme: dark;
   }
 }
@@ -114,8 +115,9 @@ body {
   min-height: 2.75rem;
   padding: 0 1.1rem;
   border-radius: 999px;
-  font-weight: 600;
-  font-size: 0.925rem;
+  font-weight: 500;
+  font-size: 0.875rem;
+  letter-spacing: 0.01em;
   transition: background-color 0.15s, opacity 0.15s, box-shadow 0.15s;
   white-space: nowrap;
 }
@@ -128,7 +130,7 @@ body {
   color: var(--on-primary);
 }
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 35%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
 }
 .btn-tonal {
   background: var(--primary-container);

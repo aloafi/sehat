@@ -5,6 +5,9 @@ import type {
   Batch,
   BatchRow,
   ChatMsg,
+  CleanPlan,
+  Dashboard,
+  DashboardMeta,
   Conversation,
   DatasetFull,
   DatasetMeta,
@@ -120,4 +123,20 @@ export const api = {
   aiChat: (message: string, scope: AiScope, conversationId: string | null) =>
     ai<{ conversation_id: string; reply: string; model: string }>({ action: "chat", message, scope, conversation_id: conversationId }),
   aiViz: (datasetId: string) => ai<{ viz: VizSpec; model: string }>({ action: "viz", dataset_id: datasetId }),
+  aiInsight: (dashboardId: string, widgetId: string, refresh = false) =>
+    ai<{ text: string; cached: boolean }>({ action: "insight", dashboard_id: dashboardId, widget_id: widgetId, refresh }),
+  aiOrganize: (sheet: string, columns: string[], sample: unknown[]) => ai<{ plan: CleanPlan }>({ action: "organize", sheet, columns, sample }),
+  widgetConversation: (key: string) =>
+    rpc<{ id: string; messages: ChatMsg[] } | null>("api_widget_conversation", { p_key: key }),
+
+  // dashboards
+  dashboards: () => rpc<DashboardMeta[]>("api_dashboards"),
+  dashboard: (id: string, mode: "view" | "edit" = "view") => rpc<Dashboard>("api_dashboard", { p_id: id, p_mode: mode }),
+  homeDashboard: () => rpc<string | null>("api_home_dashboard"),
+  createDashboard: (title: string) => rpc<string>("api_create_dashboard", { p_title: title }),
+  saveDashboard: (id: string, title: string, description: string, layout: unknown[], version: number) =>
+    rpc<{ version: number; status: string }>("api_save_dashboard", { p_id: id, p_title: title, p_description: description, p_layout: layout, p_version: version }),
+  publishDashboard: (id: string) => rpc<{ status: string }>("api_publish_dashboard", { p_id: id }),
+  setHome: (id: string) => rpc<void>("api_set_home", { p_id: id }),
+  deleteDashboard: (id: string) => rpc<void>("api_delete_dashboard", { p_id: id }),
 };

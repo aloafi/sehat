@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import type { DsColumn, Visual, VizSpec } from "@/lib/types";
 import { aggregateBy, aggregateOne, defaultAgg, scatterPoints } from "@/lib/viz";
 import { fmtCompact, fmtNumber } from "@/lib/format";
-import { EChart, PALETTE, baseTextStyle, cssVar } from "./chart";
+import { EChart, PALETTE, baseTextStyle, colorFor, cssVar } from "./chart";
+import { monthShort } from "@/lib/format";
 
 type Row = Record<string, string | number | null>;
 
@@ -13,10 +14,22 @@ const typeLabel: Record<string, string> = {
   kpi: "مؤشر", line: "اتجاه زمني", bar: "مقارنة", stacked_bar: "تركيب", donut: "حصص", scatter: "علاقة", heatmap: "خريطة حرارية", table: "جدول",
 };
 
-function fmt(v: number | null | undefined) {
+export const aggName = (a?: string) => ({ sum: "مجموع", avg: "متوسط", count: "عدد", min: "أدنى", max: "أعلى" } as Record<string, string>)[a ?? "sum"] ?? "";
+
+/** "2026-03" → "مارس 2026" style label; leaves other values untouched. */
+export function catLabel(c: string, isDate: boolean) {
+  if (!isDate || !/^\d{4}-\d{2}/.test(c)) return c;
+  return `${monthShort(c.slice(0, 7))} ${c.slice(2, 4)}`;
+}
+
+export function fmt(v: number | null | undefined) {
   if (v === null || v === undefined) return "—";
   if (Math.abs(v) >= 100000) return fmtCompact(v);
   return fmtNumber(v, Math.abs(v) < 100 && !Number.isInteger(v) ? 1 : 0);
+}
+
+export function KpiValue({ v, rows }: { v: Visual; rows: Row[] }) {
+  return <p className="num text-[2.1rem] leading-none font-medium tracking-tight">{fmt(aggregateOne(rows, v.y, v.agg ?? defaultAgg(v.y)))}</p>;
 }
 
 export function VizView({ spec, rows, columns }: { spec: VizSpec; rows: Row[]; columns: DsColumn[] }) {
@@ -53,7 +66,7 @@ export function VizView({ spec, rows, columns }: { spec: VizSpec; rows: Row[]; c
   );
 }
 
-function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
+export function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
   const { option, height } = useMemo(() => {
     const muted = cssVar("--muted");
     const outline = cssVar("--outline");
@@ -77,9 +90,13 @@ function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: Ds
     }
 
     const g = aggregateBy(rows, v, columns);
+    const xIsDate = columns.find((c) => c.name === v.x)?.type === "date";
+    const labels = g.categories.map((c) => catLabel(c, xIsDate));
+    const multi = g.series.length > 1;
+    const yName = v.y ? `${v.y}${v.agg ? ` (${aggName(v.agg ?? defaultAgg(v.y))})` : ""}` : "العدد";
 
     if (v.type === "donut") {
-      const data = g.categories.map((c, i) => ({ name: c, value: g.series[0]?.data[i] ?? 0 }));
+      const data = g.categories.map((c, i) => ({ name: c, value: g.series[0]?.data[i] ?? 0, itemStyle: { color: colorFor(c) } }));
       return {
         height: 300,
         option: {
@@ -92,19 +109,25 @@ function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: Ds
     }
 
     if (v.type === "heatmap") {
+      // the dimension with more values goes down the side so labels stay readable on narrow screens
+      const swap = g.categories.length > g.series.length;
+      const xs = swap ? g.series.map((s) => s.name) : labels;
+      const ys = swap ? labels : g.series.map((s) => s.name);
       const data: [number, number, number | null][] = [];
-      g.series.forEach((s, yi) => s.data.forEach((val, xi) => data.push([xi, yi, val])));
+      g.series.forEach((s, si) => s.data.forEach((val, ci) => data.push(swap ? [si, ci, val] : [ci, si, val])));
       const vals = data.map((d) => d[2]).filter((x): x is number => x !== null);
+      const lo = Math.min(...vals), hi = Math.max(...vals);
+      const items = data.map((d) => ({ value: d, label: { color: d[2] !== null && (d[2] - lo) / (hi - lo || 1) > 0.45 ? "#ffffff" : "#1f1f1f" } }));
       return {
-        height: Math.max(240, g.series.length * 34 + 90),
+        height: Math.max(240, ys.length * 34 + 110),
         option: {
           ...base,
-          tooltip: { trigger: "item" as const, formatter: (p: { value: [number, number, number] }) => `${g.categories[p.value[0]]} · ${g.series[p.value[1]].name}<br/><b>${fmt(p.value[2])}</b>` },
-          grid: { top: 8, bottom: 60, left: 8, right: 8, containLabel: true },
-          xAxis: { type: "category", data: g.categories, inverse: true, axisLabel: { color: muted, rotate: g.categories.length > 8 ? 35 : 0 }, splitArea: { show: true } },
-          yAxis: { type: "category", data: g.series.map((s) => s.name), position: "right", axisLabel: { color: ink } },
-          visualMap: { min: Math.min(...vals, 0), max: Math.max(...vals, 1), calculable: false, orient: "horizontal", left: "center", bottom: 0, itemHeight: 120, textStyle: { color: muted }, inRange: { color: [cssVar("--surface-2"), "#7fc8c2", "#0b6b67"] } },
-          series: [{ type: "heatmap", data, label: { show: g.categories.length * g.series.length <= 60, color: ink, formatter: (p: { value: number[] }) => fmt(p.value[2]) } }],
+          tooltip: { trigger: "item" as const, formatter: (p: { value: [number, number, number] }) => `${ys[p.value[1]]} · ${xs[p.value[0]]}<br/><b>${fmt(p.value[2])}</b>` },
+          grid: { top: 28, bottom: 56, left: 8, right: 8, containLabel: true },
+          xAxis: { type: "category", data: xs, inverse: true, position: "top", axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: muted, interval: 0, hideOverlap: true } },
+          yAxis: { type: "category", data: ys, position: "right", inverse: true, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: ink } },
+          visualMap: { min: Math.min(...vals), max: Math.max(...vals), calculable: false, orient: "horizontal", left: "center", bottom: 0, itemHeight: 140, itemWidth: 10, textStyle: { color: muted }, formatter: (x: number) => fmt(x), inRange: { color: ["#e8f0fe", "#8ab4f8", "#1a73e8", "#0b3d91"] } },
+          series: [{ type: "heatmap", data: items, itemStyle: { borderColor: cssVar("--surface-1"), borderWidth: 2, borderRadius: 4 }, label: { show: xs.length <= 6, fontSize: 11, formatter: (p: { value: number[] }) => fmt(p.value[2]) } }],
         },
       };
     }
@@ -112,8 +135,9 @@ function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: Ds
     const horizontal = v.type === "bar" && !columns.find((c) => c.name === v.x && c.type === "date") && g.categories.length > 6;
     const isLine = v.type === "line";
     const stacked = v.type === "stacked_bar";
-    const series = g.series.map((s) => ({
+    const series = g.series.map((s, si) => ({
       name: s.name,
+      color: multi ? colorFor(s.name) : PALETTE[si],
       type: isLine ? "line" : "bar",
       data: s.data,
       smooth: isLine ? 0.25 : undefined,
@@ -126,15 +150,15 @@ function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: Ds
       areaStyle: isLine && g.series.length === 1 ? { opacity: 0.12 } : undefined,
       label: !isLine && !stacked && g.series.length === 1 && g.categories.length <= 15 ? { show: true, position: horizontal ? "left" : "top", color: muted, fontSize: 11, formatter: (p: { value: number }) => fmt(p.value) } : undefined,
     }));
-    const catAxis = { type: "category", data: g.categories, inverse: true, axisTick: { show: false }, axisLine: { lineStyle: { color: outline } }, axisLabel: { color: horizontal ? ink : muted, hideOverlap: true } };
-    const valAxis = { type: "value", splitLine: { lineStyle: { color: outline, type: "dashed" } }, axisLabel: { color: muted, formatter: (x: number) => fmt(x) } };
+    const catAxis = { type: "category", data: labels, inverse: true, axisTick: { show: false }, axisLine: { lineStyle: { color: outline } }, axisLabel: { color: horizontal ? ink : muted, hideOverlap: true } };
+    const valAxis = { type: "value", min: (e: { min: number }) => Math.min(0, e.min), name: yName, nameTextStyle: { color: muted, fontSize: 11, align: "right" as const }, splitLine: { lineStyle: { color: outline } }, axisLabel: { color: muted, formatter: (x: number) => fmt(x) } };
     return {
       height: horizontal ? Math.max(240, g.categories.length * 32 + 40) : 300,
       option: {
         ...base,
         ...legend(g.series.length),
         grid: { top: 24, bottom: g.series.length > 1 ? 40 : 12, left: 8, right: 8, containLabel: true },
-        xAxis: horizontal ? { ...valAxis, inverse: true } : catAxis,
+        xAxis: horizontal ? { ...valAxis, name: "", inverse: true } : catAxis,
         yAxis: horizontal ? { ...catAxis, position: "right", inverse: true } : { ...valAxis, position: "right" },
         series,
       },
@@ -143,7 +167,7 @@ function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: Ds
   return <EChart option={option} height={height} ariaLabel={v.title} />;
 }
 
-function DataTable({ rows, columns }: { rows: Row[]; columns: DsColumn[] }) {
+export function DataTable({ rows, columns }: { rows: Row[]; columns: DsColumn[] }) {
   const [page, setPage] = useState(0);
   const size = 25;
   const pages = Math.max(1, Math.ceil(rows.length / size));

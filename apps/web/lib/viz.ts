@@ -110,3 +110,35 @@ export function fallbackViz(cols: DsColumn[], name: string): VizSpec {
   if (v.length < 6) v.push({ type: "table", title: "البيانات", why: "التفاصيل الكاملة" });
   return { headline: name, visuals: v.slice(0, 7) };
 }
+
+/** Same compatibility rules the AI output is checked against on the server. */
+export function visualProblem(v: Visual, cols: DsColumn[]): string | null {
+  const t = new Map(cols.map((c) => [c.name, c.type]));
+  const isNum = (c?: string) => !!c && t.get(c) === "number";
+  const isCat = (c?: string) => !!c && t.get(c) === "category";
+  const isDate = (c?: string) => !!c && t.get(c) === "date";
+  const agg = v.agg ?? defaultAgg(v.y);
+  const yOk = agg === "count" || isNum(v.y);
+  switch (v.type) {
+    case "kpi": return yOk ? null : "اختاري عموداً رقمياً للقيمة";
+    case "line": return !isDate(v.x) ? "الخط الزمني يحتاج عمود تاريخ في المحور" : !yOk ? "اختاري عموداً رقمياً للقيمة" : v.group && !isCat(v.group) ? "التقسيم يجب أن يكون عمود تصنيف" : null;
+    case "bar": return !(isCat(v.x) || isDate(v.x)) ? "الأعمدة تحتاج تصنيفاً أو تاريخاً في المحور" : !yOk ? "اختاري عموداً رقمياً للقيمة" : null;
+    case "stacked_bar": return !(isCat(v.x) || isDate(v.x)) || !isCat(v.group) ? "الأعمدة المكدسة تحتاج محوراً وتقسيماً تصنيفياً" : !yOk ? "اختاري عموداً رقمياً للقيمة" : agg === "avg" ? "لا تُكدَّس المتوسطات؛ استخدمي المجموع" : null;
+    case "donut": return !isCat(v.x) ? "الدائرة تحتاج عمود تصنيف" : agg === "avg" ? "الدائرة تعرض الحصص فلا تصلح للمتوسطات" : !yOk ? "اختاري عموداً رقمياً" : null;
+    case "scatter": return isNum(v.x) && isNum(v.y) ? null : "الانتشار يحتاج عمودين رقميين";
+    case "heatmap": return !(isCat(v.x) || isDate(v.x)) || !isCat(v.group) ? "الخريطة الحرارية تحتاج تصنيفين" : !yOk ? "اختاري عموداً رقمياً للقيمة" : null;
+    case "table": return null;
+  }
+  return "نوع غير معروف";
+}
+
+export const VISUAL_TYPES: { type: Visual["type"]; label: string }[] = [
+  { type: "kpi", label: "بطاقة رقم" },
+  { type: "line", label: "خط زمني" },
+  { type: "bar", label: "أعمدة مقارنة" },
+  { type: "stacked_bar", label: "أعمدة مكدسة" },
+  { type: "donut", label: "حلقة حصص" },
+  { type: "heatmap", label: "خريطة حرارية" },
+  { type: "scatter", label: "انتشار" },
+  { type: "table", label: "جدول" },
+];

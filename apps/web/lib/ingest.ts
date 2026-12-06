@@ -258,3 +258,118 @@ export function scanDataset(columns: string[], rows: Record<string, unknown>[]):
   }
   return [...f];
 }
+
+// ---------- workbook + cleaning ----------
+export type Sheet = { name: string; rows: unknown[][] };
+
+export async function parseWorkbook(file: File): Promise<Sheet[]> {
+  if (file.size > 5 * 1024 * 1024) throw new Error("حجم الملف يتجاوز 5 ميجابايت");
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".csv")) {
+    const p = await parseFile(file);
+    return [{ name: "CSV", rows: [p.headers, ...p.rows] }];
+  }
+  if (!name.endsWith(".xlsx")) throw new Error("صيغة غير مدعومة. استخدمي ملف ‎.xlsx‎ أو ‎.csv‎");
+  const mod = await import("read-excel-file/browser");
+  const sheets = await mod.default(file);
+  return sheets
+    .map((s) => ({ name: s.sheet, rows: s.data as unknown[][] }))
+    .filter((s) => s.rows.some((r) => r.some((c) => c !== null && String(c).trim() !== "")));
+}
+
+const filled = (c: unknown) => c !== null && c !== undefined && String(c).trim() !== "";
+
+/** Finds the header row (first of the top 15 rows that is mostly text and wide enough), drops empty columns. */
+export function sheetToParsed(sheet: Sheet): Parsed & { headerRow: number } {
+  const rows = sheet.rows;
+  const width = Math.max(...rows.slice(0, 40).map((r) => r.filter(filled).length), 1);
+  let h = 0;
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const r = rows[i];
+    const n = r.filter(filled).length;
+    const text = r.filter((c) => typeof c === "string" && c.trim() !== "" && !/^-?[\d,.]+$/.test(c.trim())).length;
+    if (n >= Math.max(2, Math.ceil(width * 0.6)) && text >= Math.ceil(n * 0.6)) { h = i; break; }
+  }
+  const header = rows[h] ?? [];
+  const body = rows.slice(h + 1);
+  const keep = header.map((_, i) => filled(header[i]) || body.some((r) => filled(r[i])));
+  return {
+    headerRow: h + 1,
+    headers: header.map((c, i) => (keep[i] ? String(c ?? "").trim() : null)).filter((x): x is string => x !== null),
+    rows: body.map((r) => r.filter((_, i) => keep[i])),
+  };
+}
+
+const TOTAL_RE = /^\s*(الإجمالي|الاجمالي|إجمالي|اجمالي|المجموع|مجموع|الإجمالي العام|grand\s*total|total|sum)\s*$/i;
+
+export function dropTotals(p: Parsed): { parsed: Parsed; dropped: number } {
+  const before = p.rows.length;
+  const rows = p.rows.filter((r) => !r.slice(0, 3).some((c) => typeof c === "string" && TOTAL_RE.test(c)));
+  return { parsed: { headers: p.headers, rows }, dropped: before - rows.length };
+}
+
+const MONTHS: Record<string, number> = {
+  "يناير": 1, "فبراير": 2, "مارس": 3, "أبريل": 4, "ابريل": 4, "مايو": 5, "يونيو": 6, "يوليو": 7, "أغسطس": 8, "اغسطس": 8,
+  "سبتمبر": 9, "أكتوبر": 10, "اكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12,
+  "كانون الثاني": 1, "شباط": 2, "آذار": 3, "نيسان": 4, "أيار": 5, "حزيران": 6, "تموز": 7, "آب": 8, "أيلول": 9, "تشرين الأول": 10, "تشرين الثاني": 11, "كانون الأول": 12,
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+/** "مارس 2026" / "Mar-26" / "2026/3" → "2026-03"; otherwise the label unchanged. */
+export function periodFromLabel(label: string): string {
+  const s = latinDigits(label).trim().toLowerCase();
+  const ym = s.match(/^(\d{4})[-/. ](\d{1,2})$/);
+  if (ym) return `${ym[1]}-${ym[2].padStart(2, "0")}`;
+  for (const [k, m] of Object.entries(MONTHS)) {
+    if (s.startsWith(k)) {
+      const y = s.slice(k.length).match(/(\d{2,4})/);
+      if (y) return `${y[1].length === 2 ? "20" + y[1] : y[1]}-${String(m).padStart(2, "0")}`;
+    }
+  }
+  return label;
+}
+
+export function applyPlan(p: Parsed, plan: CleanPlanLike): { parsed: Parsed; changes: string[] } {
+  const changes: string[] = [];
+  let headers = [...p.headers];
+  let rows = p.rows.map((r) => [...r]);
+  const words = (plan.drop_rows_where_first_contains ?? []).filter(Boolean);
+  if (words.length) {
+    const before = rows.length;
+    rows = rows.filter((r) => !words.some((w) => String(r[0] ?? "").includes(w)));
+    if (before - rows.length) changes.push(`حُذف ${before - rows.length} صف إجمالي/ملاحظات`);
+  }
+  const drop = new Set((plan.drop_columns ?? []).filter((c) => headers.includes(c)));
+  if (drop.size) {
+    const idx = headers.map((h, i) => (drop.has(h) ? -1 : i)).filter((i) => i >= 0);
+    headers = idx.map((i) => headers[i]);
+    rows = rows.map((r) => idx.map((i) => r[i]));
+    changes.push(`حُذفت الأعمدة: ${[...drop].join("، ")}`);
+  }
+  const up = plan.unpivot;
+  if (up?.id_columns?.length && up.variable_name && up.value_name) {
+    const ids = up.id_columns.filter((c) => headers.includes(c));
+    const valueCols = headers.filter((h) => !ids.includes(h));
+    if (ids.length && valueCols.length >= 2) {
+      const idIdx = ids.map((c) => headers.indexOf(c));
+      const vIdx = valueCols.map((c) => headers.indexOf(c));
+      const out: unknown[][] = [];
+      for (const r of rows) for (let k = 0; k < vIdx.length; k++) {
+        const val = r[vIdx[k]];
+        if (!filled(val)) continue;
+        out.push([...idIdx.map((i) => r[i]), periodFromLabel(valueCols[k]), val]);
+      }
+      headers = [...ids, up.variable_name, up.value_name];
+      rows = out;
+      changes.push(`حُوّلت ${valueCols.length} أعمدة فترات إلى صفوف («${up.variable_name}» و«${up.value_name}»)`);
+    }
+  }
+  const ren = plan.rename ?? {};
+  const renamed = headers.map((h) => (ren[h] && ren[h].trim() ? ren[h].trim().slice(0, 60) : h));
+  const n = renamed.filter((h, i) => h !== headers[i]).length;
+  if (n) changes.push(`أُعيدت تسمية ${n} عمود بأسماء أوضح`);
+  return { parsed: { headers: renamed, rows }, changes };
+}
+export type CleanPlanLike = {
+  rename?: Record<string, string>; drop_columns?: string[]; drop_rows_where_first_contains?: string[];
+  unpivot?: { id_columns?: string[]; variable_name?: string; value_name?: string };
+};

@@ -9,7 +9,14 @@ import type { EChartsCoreOption } from "echarts/core";
 
 echarts.use([LineChart, BarChart, PieChart, ScatterChart, HeatmapChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, VisualMapComponent, SVGRenderer]);
 
-export const PALETTE = ["#0b8a83", "#c58b1b", "#4f6bd8", "#d1495b", "#5a9e3a", "#8a5cc2", "#2a9dcf", "#b5651d", "#6b7f7c", "#e07a5f", "#3d405b", "#81b29a"];
+/** Google data-viz palette: distinct hues, readable on white and dark. */
+export const PALETTE = ["#1a73e8", "#e8710a", "#12b5cb", "#d93025", "#9334e6", "#188038", "#f9ab00", "#e52592", "#5f6368", "#7cb342", "#a142f4", "#00897b"];
+/** Same category → same colour everywhere on the dashboard. */
+export function colorFor(name: string): string {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
 
 export function cssVar(name: string): string {
   if (typeof window === "undefined") return "#000";
@@ -40,5 +47,5 @@ export function EChart({ option, height = 280, ariaLabel }: { option: EChartsCor
 }
 
 export function baseTextStyle() {
-  return { fontFamily: "IBM Plex Sans Arabic, system-ui, sans-serif", color: cssVar("--muted"), fontSize: 12 };
+  return { fontFamily: "Roboto, Noto Sans Arabic, system-ui, sans-serif", color: cssVar("--muted"), fontSize: 12 };
 }

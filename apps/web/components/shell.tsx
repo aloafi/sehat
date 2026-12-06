@@ -7,6 +7,8 @@ import {
   BookOpen,
   ClipboardCheck,
   Database,
+  Home,
+  PanelsTopLeft,
   KeyRound,
   Sparkles,
   LayoutDashboard,
@@ -26,12 +28,14 @@ import type { RoleName } from "@/lib/types";
 type NavItem = { href: string; label: string; short: string; icon: LucideIcon; allowed: (r: RoleName[]) => boolean };
 
 const NAV: NavItem[] = [
-  { href: "/", label: "لوحة القيادة", short: "اللوحة", icon: LayoutDashboard, allowed: can.viewData },
+  { href: "/", label: "الرئيسية", short: "الرئيسية", icon: Home, allowed: can.home },
+  { href: "/studio", label: "استوديو اللوحات", short: "الاستوديو", icon: PanelsTopLeft, allowed: can.studio },
   { href: "/assistant", label: "المساعد الذكي", short: "المساعد", icon: Sparkles, allowed: can.viewData },
   { href: "/data", label: "مجموعات البيانات", short: "البيانات", icon: Database, allowed: can.datasets },
   { href: "/upload", label: "رفع البيانات", short: "الرفع", icon: Upload, allowed: can.upload },
+  { href: "/kpi", label: "مؤشرات الأداء", short: "المؤشرات", icon: LayoutDashboard, allowed: can.viewData },
   { href: "/batches", label: "دفعات المؤشرات", short: "الدفعات", icon: ClipboardCheck, allowed: can.batches },
-  { href: "/kpis", label: "سجل المؤشرات", short: "المؤشرات", icon: BookOpen, allowed: can.viewRegistry },
+  { href: "/kpis", label: "سجل المؤشرات", short: "السجل", icon: BookOpen, allowed: can.viewRegistry },
   { href: "/audit", label: "سجل التدقيق", short: "التدقيق", icon: ShieldCheck, allowed: can.audit },
   { href: "/admin", label: "المستخدمون والصلاحيات", short: "المستخدمون", icon: Users, allowed: can.admin },
 ];

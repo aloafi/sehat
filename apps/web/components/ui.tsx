@@ -6,7 +6,7 @@ import { AlertTriangle, FlaskConical, Info, X } from "lucide-react";
 export function Logo({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
-      <rect width="40" height="40" rx="12" fill="var(--primary)" />
+      <rect width="40" height="40" rx="10" fill="var(--primary)" />
       <path
         d="M7 22h6l3-8 5 14 4-10 2 4h6"
         fill="none"

@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, FileSpreadsheet, ShieldAlert, UploadCloud } from "lucide-react";
-import { api } from "@/lib/api";
-import { parseFile, scanDataset, toDataset, type GuessType } from "@/lib/ingest";
+import { CheckCircle2, FileSpreadsheet, ShieldAlert, Sparkles, UploadCloud, Wand2 } from "lucide-react";
+import { AiError, api } from "@/lib/api";
+import { applyPlan, dropTotals, parseWorkbook, scanDataset, sheetToParsed, toDataset, type GuessType, type Parsed, type Sheet } from "@/lib/ingest";
+import type { CleanPlan } from "@/lib/types";
 import { Alert } from "./ui";
 
 const typeName: Record<GuessType, string> = { number: "رقم", date: "تاريخ", category: "تصنيف", text: "نص", empty: "فارغ" };
@@ -18,8 +19,9 @@ const typeCls: Record<GuessType, string> = {
 
 type State =
   | { k: "idle" }
+  | { k: "sheets"; file: string; sheets: Sheet[] }
   | { k: "blocked"; file: string; findings: string[] }
-  | { k: "ready"; file: string; columns: string[]; rows: Record<string, string | number | null>[]; types: Record<string, GuessType> }
+  | { k: "ready"; file: string; sheet: string; base: Parsed; auto: string[]; plan: CleanPlan | null; changes: string[]; columns: string[]; rows: Record<string, string | number | null>[]; types: Record<string, GuessType> }
   | { k: "done"; id?: string; findings?: string[]; ok: boolean };
 
 export function DatasetUpload() {
@@ -32,24 +34,60 @@ export function DatasetUpload() {
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
+  const [aiState, setAiState] = useState<"idle" | "busy" | "off" | "error">("idle");
+
   async function handle(file: File) {
     setError(null);
     setBusy(true);
     try {
-      const parsed = await parseFile(file);
-      const ds = toDataset(parsed);
-      if (!ds.rows.length) throw new Error("الملف لا يحتوي صفوف بيانات");
-      if (ds.rows.length > 10000) throw new Error("الحد الأقصى 10,000 صف");
-      if (ds.columns.length > 50) throw new Error("الحد الأقصى 50 عموداً");
-      const findings = scanDataset(ds.columns, ds.rows);
-      if (findings.length) return setSt({ k: "blocked", file: file.name, findings });
-      setName(file.name.replace(/\.(xlsx|csv)$/i, ""));
-      setSt({ k: "ready", file: file.name, ...ds });
+      const sheets = await parseWorkbook(file);
+      if (!sheets.length) throw new Error("الملف لا يحتوي بيانات");
+      if (sheets.length > 1) setSt({ k: "sheets", file: file.name, sheets });
+      else await pickSheet(file.name, sheets[0]);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
+    }
+  }
+
+  function build(file: string, sheet: string, base: Parsed, auto: string[], plan: CleanPlan | null) {
+    const { parsed, changes } = plan ? applyPlan(base, plan) : { parsed: base, changes: [] as string[] };
+    const ds = toDataset(parsed);
+    if (!ds.rows.length) throw new Error("لا توجد صفوف بيانات بعد التنظيف");
+    if (ds.rows.length > 10000) throw new Error("الحد الأقصى 10,000 صف");
+    if (ds.columns.length > 50) throw new Error("الحد الأقصى 50 عموداً");
+    setSt({ k: "ready", file, sheet, base, auto, plan, changes, ...ds });
+  }
+
+  async function pickSheet(file: string, sheet: Sheet) {
+    try { await stage(file, sheet); } catch (e) { setError((e as Error).message); }
+  }
+
+  async function stage(file: string, sheet: Sheet) {
+    const p = sheetToParsed(sheet);
+    const t = dropTotals(p);
+    const auto = [`صف العناوين: ${p.headerRow}`, ...(t.dropped ? [`حُذف ${t.dropped} صف إجمالي تلقائياً حتى لا تتضاعف الأرقام`] : [])];
+    const first = toDataset(t.parsed);
+    const findings = scanDataset(first.columns, first.rows);
+    if (findings.length) return setSt({ k: "blocked", file, findings });
+    setName(file.replace(/\.(xlsx|csv)$/i, ""));
+    build(file, sheet.name, t.parsed, auto, null);
+    organize(file, sheet.name, t.parsed, auto);
+  }
+
+  async function organize(file: string, sheet: string, base: Parsed, auto: string[]) {
+    setAiState("busy");
+    try {
+      const sample = base.rows.slice(0, 12).map((r) => Object.fromEntries(base.headers.map((h, i) => [h, r[i] instanceof Date ? (r[i] as Date).toISOString().slice(0, 10) : r[i]])));
+      const { plan } = await api.aiOrganize(sheet, base.headers, sample);
+      build(file, sheet, base, auto, plan);
+      if (plan.dataset_name) setName(plan.dataset_name.slice(0, 120));
+      if (plan.description) setDesc(plan.description.slice(0, 600));
+      setAiState("idle");
+    } catch (e) {
+      setAiState((e as AiError).code === "ai_not_configured" ? "off" : "error");
     }
   }
 
@@ -89,6 +127,21 @@ export function DatasetUpload() {
         </div>
       )}
 
+      {st.k === "sheets" && (
+        <div className="card p-5">
+          <h2 className="font-medium">الملف يحتوي {st.sheets.length} أوراق — اختاري الورقة</h2>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {st.sheets.map((sh) => (
+              <button key={sh.name} onClick={() => pickSheet(st.file, sh)}
+                className="card flex items-center justify-between gap-3 p-4 text-right hover:border-primary">
+                <span className="font-medium">{sh.name}</span>
+                <span className="text-xs text-muted"><span className="num">{sh.rows.length}</span> صف</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {st.k === "blocked" && (
         <div className="card p-5">
           <div className="flex items-start gap-3">
@@ -106,6 +159,25 @@ export function DatasetUpload() {
 
       {st.k === "ready" && (
         <div className="card p-5">
+          <div className="mb-5 rounded-2xl bg-surface-2 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-2 font-medium"><Wand2 className="size-4 text-primary" aria-hidden /> تنظيم الجدول</p>
+              {aiState === "busy" ? (
+                <span className="chip bg-primary-container text-on-primary-container"><Sparkles className="size-3 animate-pulse" aria-hidden /> الذكاء الاصطناعي ينظّم الجدول…</span>
+              ) : st.plan ? (
+                <button className="btn btn-outline min-h-8 px-3 text-xs" onClick={() => build(st.file, st.sheet, st.base, st.auto, null)}>تراجع عن تنظيم الذكاء الاصطناعي</button>
+              ) : (
+                <button className="btn btn-tonal min-h-8 px-3 text-xs" onClick={() => organize(st.file, st.sheet, st.base, st.auto)}><Sparkles className="size-3.5" aria-hidden /> نظّميه بالذكاء الاصطناعي</button>
+              )}
+            </div>
+            <ul className="mt-2 list-disc space-y-0.5 pr-5 text-sm text-muted">
+              {st.auto.map((c) => <li key={c}>{c}</li>)}
+              {st.changes.map((c) => <li key={c} className="text-ink">{c}</li>)}
+              {(st.plan?.notes ?? []).slice(0, 3).map((c) => <li key={c}>{c}</li>)}
+            </ul>
+            {aiState === "off" && <p className="mt-2 text-xs text-muted">التنظيم الذكي يعمل بعد تفعيل مفتاح الذكاء الاصطناعي؛ طُبّق التنظيم التلقائي فقط.</p>}
+            {aiState === "error" && <p className="mt-2 text-xs text-bad">تعذّر التنظيم الذكي؛ يمكنك المتابعة بالتنظيم التلقائي.</p>}
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               اسم مجموعة البيانات
@@ -164,6 +236,7 @@ export function DatasetUpload() {
                 <p className="mt-1 text-sm text-muted">تظهر للتنفيذيين بعد أن يعتمدها معتمِد آخر. يمكنك معاينتها الآن.</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {st.id && <Link href={`/data/view?id=${st.id}`} className="btn btn-primary">معاينة العرض</Link>}
+                  <Link href="/studio" className="btn btn-tonal">بناء لوحة منها</Link>
                   <button className="btn btn-outline" onClick={() => { setSt({ k: "idle" }); setAttest(false); setDesc(""); }}>رفع ملف آخر</button>
                 </div>
               </div>

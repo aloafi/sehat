@@ -17,7 +17,7 @@ const SUGGESTIONS = [
 ];
 
 function scopeKey(s: AiScope) {
-  return s.type === "dataset" ? `ds:${s.id}` : `kpi:${s.org ?? ""}`;
+  return s.type === "dataset" ? `ds:${s.id}` : s.type === "kpi" ? `kpi:${s.org ?? ""}` : "kpi:";
 }
 function parseScope(k: string): AiScope {
   if (k.startsWith("ds:")) return { type: "dataset", id: k.slice(3) };
