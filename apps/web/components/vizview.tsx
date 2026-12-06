@@ -5,7 +5,7 @@ import type { DsColumn, Visual, VizSpec } from "@/lib/types";
 import { aggregateBy, aggregateOne, defaultAgg, scatterPoints, shareOf } from "@/lib/viz";
 import { zoneOf } from "@/lib/cortex/color";
 import { fmtCompact, fmtNumber } from "@/lib/format";
-import { EChart, PALETTE, baseTextStyle, colorFor, cssVar } from "./chart";
+import { EChart, PALETTE, alpha, areaGrad, baseTextStyle, colorFor, grad, look, tipRows } from "./chart";
 import { monthShort } from "@/lib/format";
 import { ExtraChart, LinearGauge, ProgressView, zoneColor } from "./charts-extra";
 
@@ -40,6 +40,39 @@ export function KpiValue({ v, rows }: { v: Visual; rows: Row[] }) {
       {sh && <span className="text-xs text-muted"><span className="num">{sh.hit.toLocaleString("en-US")}</span> من <span className="num">{sh.total.toLocaleString("en-US")}</span></span>}
       {z?.label && <span className="chip" style={{ background: z.color + "22", color: z.color }}>● {z.label}</span>}
       {v.target !== undefined && <span className="text-xs text-muted">المستهدف <span className="num">{fmt(v.target)}</span></span>}
+    </div>
+  );
+}
+
+/** Small trend line under a KPI, plus change vs the previous period (coloured only when direction is known). */
+export function KpiTrend({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
+  const t = columns.find((c) => c.type === "date");
+  const data = useMemo(() => {
+    if (!t || v.share) return null;
+    const g = aggregateBy(rows, { ...v, type: "line", x: t.name, group: undefined }, columns);
+    const pts = g.categories.map((c, i) => [c, g.series[0]?.data[i] ?? null] as const).sort((a, b) => a[0].localeCompare(b[0])).slice(-12);
+    return pts.length >= 3 ? pts : null;
+  }, [t, v, rows, columns]);
+  if (!data) return null;
+  const vals = data.map((d) => d[1]);
+  const last = vals[vals.length - 1], prev = vals[vals.length - 2];
+  const delta = last !== null && prev !== null && prev !== 0 ? ((last - prev) / Math.abs(prev)) * 100 : null;
+  const good = delta === null || v.direction === undefined || v.direction === "undefined" || v.direction === "neutral" || v.direction === "target" ? null : (delta >= 0) === (v.direction === "higher");
+  const c = PALETTE[0];
+  const option = {
+    animationDuration: 600, grid: { top: 4, bottom: 2, left: 2, right: 2 },
+    xAxis: { type: "category", show: false, data: data.map((d) => d[0]), inverse: true }, yAxis: { type: "value", show: false, scale: true },
+    tooltip: { ...look().tooltip, trigger: "axis" as const, formatter: (ps: { axisValueLabel: string; value: number }[]) => tipRows(catLabel(ps[0].axisValueLabel, true), [{ color: c, name: "", value: fmt(ps[0].value) }]) },
+    series: [{ type: "line", data: vals, smooth: 0.4, showSymbol: false, lineStyle: { width: 2, color: c }, areaStyle: { color: areaGrad(c, 0.25) }, connectNulls: true }],
+  };
+  return (
+    <div className="mt-3 flex items-end gap-3">
+      <div className="min-w-0 flex-1"><EChart option={option} height={44} ariaLabel={`اتجاه ${v.title}`} /></div>
+      {delta !== null && (
+        <span className={`chip shrink-0 ${good === null ? "bg-surface-2 text-muted" : good ? "bg-good-bg text-good" : "bg-bad-bg text-bad"}`} title="مقارنة بالفترة السابقة">
+          {delta >= 0 ? "▲" : "▼"} <span className="num">{fmtNumber(Math.abs(delta), 1)}٪</span>
+        </span>
+      )}
     </div>
   );
 }
@@ -87,11 +120,16 @@ export function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; colu
 
 function BaseChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
   const { option, height } = useMemo(() => {
-    const muted = cssVar("--muted");
-    const outline = cssVar("--outline");
-    const ink = cssVar("--ink");
-    const base = { textStyle: baseTextStyle(), color: PALETTE, tooltip: { trigger: "axis" as const, valueFormatter: (x: number) => fmt(x) } };
-    const legend = (n: number) => (n > 1 ? { legend: { type: "scroll" as const, bottom: 0, textStyle: { color: muted }, icon: "circle" } } : {});
+    const L = look();
+    const { muted, ink } = L;
+    const base = { textStyle: baseTextStyle(), color: PALETTE, ...L.anim };
+    type P = { color: string; seriesName: string; value: number | null; axisValueLabel?: string; name: string };
+    const axisTip = (shadow: boolean) => ({
+      ...L.tooltip, trigger: "axis" as const,
+      axisPointer: shadow ? { type: "shadow" as const, shadowStyle: { color: alpha("#94a3b8", 0.12) } } : { type: "line" as const, lineStyle: { color: L.outline, type: "dashed" as const } },
+      formatter: (ps: P[]) => tipRows(ps[0]?.axisValueLabel ?? ps[0]?.name ?? "", ps.filter((p) => p.seriesName && p.value !== undefined).map((p) => ({ color: typeof p.color === "string" ? p.color : PALETTE[0], name: p.seriesName, value: fmt(p.value) }))),
+    });
+    const legend = (n: number) => (n > 1 ? { legend: { ...L.legend, type: "scroll" as const, top: 0, right: 0 } } : {});
 
     if (v.type === "scatter") {
       const pts = scatterPoints(rows, v.x!, v.y!);
@@ -99,11 +137,11 @@ function BaseChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsCo
         height: 300,
         option: {
           ...base,
-          tooltip: { trigger: "item" as const, formatter: (p: { value: number[] }) => `${v.x}: ${fmt(p.value[0])}<br/>${v.y}: ${fmt(p.value[1])}` },
-          grid: { top: 16, bottom: 36, left: 8, right: 16, containLabel: true },
-          xAxis: { type: "value", name: v.x, nameLocation: "middle", nameGap: 26, scale: true, axisLabel: { color: muted }, splitLine: { lineStyle: { color: outline, type: "dashed" } } },
-          yAxis: { type: "value", name: v.y, scale: true, axisLabel: { color: muted }, splitLine: { lineStyle: { color: outline, type: "dashed" } } },
-          series: [{ type: "scatter", data: pts, symbolSize: 8, itemStyle: { opacity: 0.75 } }],
+          tooltip: { ...L.tooltip, trigger: "item" as const, formatter: (p: { value: number[] }) => tipRows("", [{ color: PALETTE[0], name: v.x!, value: fmt(p.value[0]) }, { color: PALETTE[0], name: v.y!, value: fmt(p.value[1]) }]) },
+          grid: { top: 20, bottom: 40, left: 8, right: 16, containLabel: true },
+          xAxis: { type: "value", name: v.x, nameLocation: "middle", nameGap: 28, nameTextStyle: { color: muted, fontSize: 11 }, scale: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { ...L.axisLabel, formatter: (x: number) => fmt(x) }, splitLine: L.split },
+          yAxis: { type: "value", name: v.y, nameTextStyle: { color: muted, fontSize: 11 }, scale: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { ...L.axisLabel, formatter: (x: number) => fmt(x) }, splitLine: L.split },
+          series: [{ type: "scatter", data: pts, symbolSize: 10, itemStyle: { color: alpha(PALETTE[0], 0.55), borderColor: PALETTE[0], borderWidth: 1 }, emphasis: { scale: 1.6, itemStyle: { color: PALETTE[0] } } }],
         },
       };
     }
@@ -112,17 +150,26 @@ function BaseChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsCo
     const xIsDate = columns.find((c) => c.name === v.x)?.type === "date";
     const labels = g.categories.map((c) => catLabel(c, xIsDate));
     const multi = g.series.length > 1;
-    const yName = v.y ? `${v.y}${v.agg ? ` (${aggName(v.agg ?? defaultAgg(v.y))})` : ""}` : "العدد";
+    const yName = v.y ? `${v.y}${v.agg ? ` (${aggName(v.agg ?? defaultAgg(v.y))})` : ""}` : "عدد السجلات";
 
     if (v.type === "donut") {
-      const data = g.categories.map((c, i) => ({ name: c, value: g.series[0]?.data[i] ?? 0, itemStyle: { color: colorFor(c) } }));
+      const data: { name: string; value: number; itemStyle: { color: string }; label?: unknown }[] = g.categories.map((c, i) => ({ name: c, value: g.series[0]?.data[i] ?? 0, itemStyle: { color: colorFor(c) } }));
+      const total = data.reduce((a, d) => a + (d.value ?? 0), 0);
+      // total in the hole: one centred label on the first slice
+      if (data[0]) data[0].label = { show: true, position: "center", formatter: () => `{v|${fmt(total)}}\n{l|الإجمالي}`, rich: { v: { fontSize: 22, fontWeight: 600, color: ink, lineHeight: 30 }, l: { fontSize: 11, color: muted } } };
+      const pct = new Map(data.map((d) => [d.name, total ? ((d.value ?? 0) / total) * 100 : 0]));
       return {
         height: 300,
         option: {
           ...base,
-          tooltip: { trigger: "item" as const, formatter: (p: { name: string; value: number; percent: number }) => `${p.name}<br/><b>${fmt(p.value)}</b> (${fmtNumber(p.percent, 1)}٪)` },
-          legend: { bottom: 0, type: "scroll" as const, textStyle: { color: muted }, icon: "circle" },
-          series: [{ type: "pie", radius: ["48%", "72%"], center: ["50%", "45%"], data, label: { color: ink, formatter: "{d}%" }, itemStyle: { borderColor: cssVar("--surface-1"), borderWidth: 2 } }],
+          tooltip: { ...L.tooltip, trigger: "item" as const, formatter: (p: { name: string; value: number; percent: number; color: string }) => tipRows(p.name, [{ color: p.color, name: `${fmtNumber(p.percent, 1)}٪`, value: fmt(p.value) }]) },
+          legend: { ...L.legend, type: "scroll" as const, bottom: 0, formatter: (n: string) => `${n} (${fmtNumber(pct.get(n) ?? 0, 0)}٪)` },
+          series: [{
+            type: "pie", radius: ["54%", "76%"], center: ["50%", "45%"], padAngle: 2, data,
+            itemStyle: { borderRadius: 6, borderColor: L.surface, borderWidth: 2 },
+            label: { show: false }, labelLine: { show: false },
+            emphasis: { scale: true, scaleSize: 5 },
+          }],
         },
       };
     }
@@ -136,17 +183,17 @@ function BaseChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsCo
       g.series.forEach((s, si) => s.data.forEach((val, ci) => data.push(swap ? [si, ci, val] : [ci, si, val])));
       const vals = data.map((d) => d[2]).filter((x): x is number => x !== null);
       const lo = Math.min(...vals), hi = Math.max(...vals);
-      const items = data.map((d) => ({ value: d, label: { color: d[2] !== null && (d[2] - lo) / (hi - lo || 1) > 0.45 ? "#ffffff" : "#1f1f1f" } }));
+      const items = data.map((d) => ({ value: d, label: { color: d[2] !== null && (d[2] - lo) / (hi - lo || 1) > 0.5 ? "#ffffff" : "#1e293b" } }));
       return {
-        height: Math.max(240, ys.length * 34 + 110),
+        height: Math.max(240, ys.length * 36 + 110),
         option: {
           ...base,
-          tooltip: { trigger: "item" as const, formatter: (p: { value: [number, number, number] }) => `${ys[p.value[1]]} · ${xs[p.value[0]]}<br/><b>${fmt(p.value[2])}</b>` },
-          grid: { top: 28, bottom: 56, left: 8, right: 8, containLabel: true },
-          xAxis: { type: "category", data: xs, inverse: true, position: "top", axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: muted, interval: 0, hideOverlap: true } },
-          yAxis: { type: "category", data: ys, position: "right", inverse: true, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: ink } },
-          visualMap: { min: Math.min(...vals), max: Math.max(...vals), calculable: false, orient: "horizontal", left: "center", bottom: 0, itemHeight: 140, itemWidth: 10, textStyle: { color: muted }, formatter: (x: number) => fmt(x), inRange: { color: ["#e8f0fe", "#8ab4f8", "#1a73e8", "#0b3d91"] } },
-          series: [{ type: "heatmap", data: items, itemStyle: { borderColor: cssVar("--surface-1"), borderWidth: 2, borderRadius: 4 }, label: { show: xs.length <= 6, fontSize: 11, formatter: (p: { value: number[] }) => fmt(p.value[2]) } }],
+          tooltip: { ...L.tooltip, trigger: "item" as const, formatter: (p: { value: [number, number, number]; color: string }) => tipRows(`${ys[p.value[1]]} · ${xs[p.value[0]]}`, [{ color: p.color, name: yName, value: fmt(p.value[2]) }]) },
+          grid: { top: 28, bottom: 52, left: 8, right: 8, containLabel: true },
+          xAxis: { type: "category", data: xs, inverse: true, position: "top", axisTick: { show: false }, axisLine: { show: false }, axisLabel: { ...L.axisLabel, interval: 0, hideOverlap: true } },
+          yAxis: { type: "category", data: ys, position: "right", inverse: true, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { ...L.axisLabel, color: ink } },
+          visualMap: { min: lo, max: hi, calculable: false, orient: "horizontal", left: "center", bottom: 0, itemHeight: 160, itemWidth: 8, textStyle: { color: muted, fontSize: 10 }, formatter: (x: number) => fmt(x), inRange: { color: ["#eef2ff", "#c7d2fe", "#818cf8", "#4f46e5", "#312e81"] } },
+          series: [{ type: "heatmap", data: items, itemStyle: { borderColor: L.surface, borderWidth: 3, borderRadius: 8 }, emphasis: { itemStyle: { shadowBlur: 10, shadowColor: "rgba(15,23,42,.25)" } }, label: { show: xs.length <= 6, fontSize: 11, fontWeight: 500, formatter: (p: { value: number[] }) => fmt(p.value[2]) } }],
         },
       };
     }
@@ -156,38 +203,63 @@ function BaseChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsCo
     const lolli = v.type === "lollipop";
     const single = v.colors?.mode === "single" && v.colors.color ? v.colors.color : undefined;
     const stacked = v.type === "stacked_bar";
-    const series = g.series.map((s, si) => ({
-      name: s.name,
-      color: multi ? colorFor(s.name) : single ?? PALETTE[si],
-      type: isLine ? "line" : "bar",
-      data: s.data,
-      smooth: isLine ? 0.25 : undefined,
-      symbol: isLine ? "circle" : undefined,
-      symbolSize: isLine ? 5 : undefined,
-      stack: stacked ? "t" : undefined,
-      barMaxWidth: 26,
-      connectNulls: isLine,
-      barWidth: lolli ? 3 : undefined,
-      itemStyle: !isLine
-        ? { borderRadius: stacked || lolli ? 0 : horizontal ? [6, 0, 0, 6] : [6, 6, 0, 0], ...(v.colors?.mode === "zones" && !multi ? { color: (p: { value: number }) => zoneColor(v, p.value) ?? single ?? PALETTE[0] } : {}) }
-        : undefined,
-      areaStyle: isLine && (v.type === "area" || g.series.length === 1) ? { opacity: v.type === "area" ? 0.35 : 0.12 } : undefined,
-      label: !isLine && !stacked && g.series.length === 1 && g.categories.length <= 15 ? { show: true, position: horizontal ? "left" : "top", color: muted, fontSize: 11, formatter: (p: { value: number }) => fmt(p.value) } : undefined,
-    }));
+    const zones = v.colors?.mode === "zones" && !multi;
+    const n = g.series.length;
+    const series = g.series.map((s, si) => {
+      const c = multi ? colorFor(s.name) : single ?? PALETTE[si];
+      const top = stacked && si === n - 1;
+      return {
+        name: s.name,
+        color: c,
+        type: isLine ? "line" : "bar",
+        data: s.data,
+        smooth: isLine ? 0.35 : undefined,
+        symbol: isLine ? "circle" : undefined,
+        symbolSize: isLine ? 8 : undefined,
+        showSymbol: isLine ? s.data.length <= 12 : undefined,
+        lineStyle: isLine ? { width: 3, cap: "round" } : undefined,
+        itemStyle: isLine
+          ? { color: c, borderColor: L.surface, borderWidth: 2 }
+          : {
+            borderRadius: lolli ? 0 : stacked ? (top ? (horizontal ? [8, 0, 0, 8] : [8, 8, 0, 0]) : 0) : horizontal ? [8, 0, 0, 8] : [8, 8, 0, 0],
+            color: zones ? (p: { value: number }) => zoneColor(v, p.value) ?? c : lolli ? c : grad(c, horizontal ? "h" : "v", 1, 0.78),
+          },
+        stack: stacked ? "t" : undefined,
+        barMaxWidth: horizontal ? 20 : 34,
+        barCategoryGap: "38%",
+        barWidth: lolli ? 3 : undefined,
+        showBackground: !isLine && !stacked && !multi && !lolli && horizontal,
+        backgroundStyle: { color: alpha("#94a3b8", 0.1), borderRadius: 8 },
+        connectNulls: isLine,
+        emphasis: { focus: multi ? "series" : "none" },
+        areaStyle: isLine && (v.type === "area" || n === 1) ? { color: areaGrad(c, v.type === "area" ? 0.35 : 0.22) } : isLine && n <= 3 ? { color: areaGrad(c, 0.08) } : undefined,
+        endLabel: isLine && multi && n <= 5 ? { show: true, color: c, fontSize: 11, fontWeight: 600, formatter: (p: { value: number }) => fmt(p.value) } : undefined,
+        label: !isLine && !stacked && n === 1 && g.categories.length <= 15 && !lolli
+          ? { show: true, position: horizontal ? "left" : "top", distance: 6, color: ink, fontSize: 11, fontWeight: 500, formatter: (p: { value: number }) => fmt(p.value) }
+          : undefined,
+      };
+    });
     if (lolli) {
-      (series as unknown[]).push({ type: "scatter", data: g.series[0].data, symbolSize: 12, color: single ?? PALETTE[0], z: 3, label: { show: g.categories.length <= 15, position: horizontal ? "left" : "top", color: muted, fontSize: 11, formatter: (p: { value: number }) => fmt(p.value) } });
-      (series[0] as { label?: unknown }).label = undefined;
+      (series as unknown[]).push({
+        type: "scatter", data: g.series[0].data, symbolSize: 14, z: 3,
+        itemStyle: { color: zones ? (p: { value: number }) => zoneColor(v, p.value) ?? (single ?? PALETTE[0]) : single ?? PALETTE[0], borderColor: L.surface, borderWidth: 3, shadowBlur: 6, shadowColor: "rgba(15,23,42,.18)" },
+        label: { show: g.categories.length <= 15, position: horizontal ? "left" : "top", distance: 8, color: ink, fontSize: 11, fontWeight: 500, formatter: (p: { value: number }) => fmt(p.value) },
+      });
     }
-    const catAxis = { type: "category", data: labels, inverse: true, axisTick: { show: false }, axisLine: { lineStyle: { color: outline } }, axisLabel: { color: horizontal ? ink : muted, hideOverlap: true } };
-    const valAxis = { type: "value", min: (e: { min: number }) => Math.min(0, e.min), name: yName, nameTextStyle: { color: muted, fontSize: 11, align: "right" as const }, splitLine: { lineStyle: { color: outline } }, axisLabel: { color: muted, formatter: (x: number) => fmt(x) } };
+    const catAxis = { type: "category", data: labels, inverse: true, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { ...L.axisLabel, color: horizontal ? ink : muted, hideOverlap: true } };
+    const valAxis = {
+      type: "value", min: (e: { min: number }) => Math.min(0, e.min), name: yName, nameTextStyle: { color: muted, fontSize: 11, align: "right" as const, padding: [0, 0, 4, 0] },
+      axisLine: { show: false }, axisTick: { show: false }, splitNumber: 4, splitLine: L.split, axisLabel: { ...L.axisLabel, formatter: (x: number) => fmt(x) },
+    };
     return {
-      height: horizontal ? Math.max(240, g.categories.length * 32 + 40) : 300,
+      height: horizontal ? Math.max(240, g.categories.length * 34 + 40) : 300,
       option: {
         ...base,
-        ...legend(g.series.length),
-        grid: { top: 24, bottom: g.series.length > 1 ? 40 : 12, left: 8, right: 8, containLabel: true },
-        xAxis: horizontal ? { ...valAxis, name: "", inverse: true } : catAxis,
-        yAxis: horizontal ? { ...catAxis, position: "right", inverse: true } : { ...valAxis, position: "right" },
+        tooltip: axisTip(!isLine),
+        ...legend(n),
+        grid: { top: n > 1 ? 36 : 16, bottom: 8, left: isLine && multi && n <= 5 ? 52 : 8, right: 8, containLabel: true },
+        xAxis: horizontal ? { ...valAxis, name: "", inverse: true, splitLine: { show: false }, axisLabel: { show: false } } : { ...catAxis, boundaryGap: !isLine },
+        yAxis: horizontal ? { ...catAxis, position: "right", inverse: true } : { ...valAxis, name: "", position: "right", ...(v.type === "line" && multi ? { min: undefined, scale: true } : {}) },
         series,
       },
     };

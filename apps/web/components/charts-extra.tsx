@@ -6,7 +6,7 @@ import { aggregateBy, aggregateOne, defaultAgg } from "@/lib/viz";
 import { numStats, quantile, toNum } from "@/lib/cortex/profile";
 import { SEMANTIC, textOn, zoneOf } from "@/lib/cortex/color";
 import { fmtCompact, fmtNumber } from "@/lib/format";
-import { EChart, PALETTE, baseTextStyle, colorFor, cssVar } from "./chart";
+import { EChart, PALETTE, alpha, baseTextStyle, colorFor, cssVar, grad, look, tipRows } from "./chart";
 
 type Row = Record<string, string | number | null>;
 
@@ -92,7 +92,8 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
     const muted = cssVar("--muted");
     const outline = cssVar("--outline");
     const ink = cssVar("--ink");
-    const base = { textStyle: baseTextStyle(), color: PALETTE };
+    const L = look();
+    const base = { textStyle: baseTextStyle(), color: PALETTE, ...L.anim };
     const agg = v.agg ?? defaultAgg(v.y);
 
     if (v.type === "gauge") {
@@ -106,7 +107,7 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
       const z = value !== null ? zoneOf(value, zones) : undefined;
       const style = v.gaugeStyle ?? "dial";
       const fill = z?.color ?? v.colors?.color ?? PALETTE[0];
-      const tip = { formatter: () => `${v.title}<br/><b>${f(value)}</b>${v.target !== undefined ? `<br/>المستهدف ${f(v.target)}` : ""}${z?.label ? `<br/>${z.label}` : ""}` };
+      const tip = { ...L.tooltip, formatter: () => `${v.title}<br/><b>${f(value)}</b>${v.target !== undefined ? `<br/>المستهدف ${f(v.target)}` : ""}${z?.label ? `<br/>${z.label}` : ""}` };
       const ends = (x: number) => (x === min || x === max ? f(x) : "");
       const status = { show: true, color: z?.color ?? muted, fontSize: 12, fontWeight: 600 };
       const targetMark = (start: number, end: number, center: string[], radius: string) => v.target === undefined ? [] : [{
@@ -176,7 +177,7 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
         height: 140,
         option: {
           ...base,
-          tooltip: { formatter: () => `${v.title}<br/><b>${f(value)}</b>${v.target !== undefined ? ` / المستهدف ${f(v.target)}` : ""}` },
+          tooltip: { ...L.tooltip, formatter: () => tipRows(v.title, [{ color: fill, name: "القيمة", value: f(value) }, ...(v.target !== undefined ? [{ color: ink, name: "المستهدف", value: f(v.target) }] : [])]) },
           grid: { top: 10, bottom: 28, left: 12, right: 12, containLabel: true },
           xAxis: { type: "value", min, max, inverse: true, splitLine: { show: false }, axisLabel: { color: muted, formatter: (x: number) => f(x) } },
           yAxis: { type: "category", data: [""], axisLine: { show: false }, axisTick: { show: false } },
@@ -206,12 +207,12 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
         height: 280,
         option: {
           ...base,
-          tooltip: { trigger: "axis", formatter: (p: { dataIndex: number; value: number }[]) => `${labels[p[0].dataIndex]}<br/><b>${p[0].value}</b> قيمة` },
-          grid: { top: 24, bottom: 8, left: 8, right: 8, containLabel: true },
-          xAxis: { type: "category", data: labels, inverse: true, axisLabel: { color: muted, hideOverlap: true }, axisTick: { show: false } },
-          yAxis: { type: "value", position: "right", name: "عدد القيم", nameTextStyle: { color: muted, fontSize: 11 }, splitLine: { lineStyle: { color: outline } }, axisLabel: { color: muted } },
-          series: [{ type: "bar", data: counts, barCategoryGap: "4%", itemStyle: { color: v.colors?.color ?? PALETTE[0] } }],
-          graphic: [{ type: "text", right: 8, top: 0, style: { text: `الوسيط ${f(s.median)} · المتوسط ${f(s.mean)} · ن=${s.count}`, fill: muted, fontSize: 11 } }],
+          tooltip: { ...L.tooltip, trigger: "axis", axisPointer: { type: "shadow", shadowStyle: { color: alpha("#94a3b8", 0.12) } }, formatter: (p: { dataIndex: number; value: number }[]) => tipRows(labels[p[0].dataIndex], [{ color: v.colors?.color ?? PALETTE[0], name: "عدد القيم", value: String(p[0].value) }]) },
+          grid: { top: 28, bottom: 8, left: 8, right: 8, containLabel: true },
+          xAxis: { type: "category", data: labels, inverse: true, axisLine: { show: false }, axisLabel: { ...L.axisLabel, hideOverlap: true }, axisTick: { show: false } },
+          yAxis: { type: "value", position: "right", axisLine: { show: false }, axisTick: { show: false }, splitNumber: 4, splitLine: L.split, axisLabel: L.axisLabel },
+          series: [{ type: "bar", data: counts, barCategoryGap: "8%", itemStyle: { color: grad(v.colors?.color ?? PALETTE[0], "v", 0.95, 0.7), borderRadius: [6, 6, 0, 0] } }],
+          graphic: [{ type: "text", right: 8, top: 0, style: { text: `الوسيط ${f(s.median)} · المتوسط ${f(s.mean)} · ${s.count} قيمة`, fill: muted, fontSize: 11 } }],
         },
       };
     }
@@ -237,13 +238,13 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
         height: Math.max(260, cats.length * 30 + 60),
         option: {
           ...base,
-          tooltip: { trigger: "item", formatter: (p: { seriesType: string; name: string; value: number[] }) => p.seriesType === "boxplot" ? `${p.name}<br/>الأدنى ${f(p.value[1])}<br/>الربيع الأول ${f(p.value[2])}<br/><b>الوسيط ${f(p.value[3])}</b><br/>الربيع الثالث ${f(p.value[4])}<br/>الأعلى ${f(p.value[5])}` : `قيمة متطرفة ${f(p.value[1])}` },
+          tooltip: { ...L.tooltip, trigger: "item", formatter: (p: { seriesType: string; name: string; value: number[] }) => p.seriesType === "boxplot" ? `${p.name}<br/>الأدنى ${f(p.value[1])}<br/>الربيع الأول ${f(p.value[2])}<br/><b>الوسيط ${f(p.value[3])}</b><br/>الربيع الثالث ${f(p.value[4])}<br/>الأعلى ${f(p.value[5])}` : `قيمة متطرفة ${f(p.value[1])}` },
           grid: { top: 10, bottom: 10, left: 8, right: 8, containLabel: true },
-          yAxis: { type: "category", data: cats, inverse: true, position: "right", axisLabel: { color: ink }, axisTick: { show: false } },
-          xAxis: { type: "value", inverse: true, scale: true, splitLine: { lineStyle: { color: outline } }, axisLabel: { color: muted, formatter: (x: number) => f(x) } },
+          yAxis: { type: "category", data: cats, inverse: true, position: "right", axisLine: { show: false }, axisLabel: { ...L.axisLabel, color: ink }, axisTick: { show: false } },
+          xAxis: { type: "value", inverse: true, scale: true, axisLine: { show: false }, axisTick: { show: false }, splitLine: L.split, axisLabel: { ...L.axisLabel, formatter: (x: number) => f(x) } },
           series: [
-            { type: "boxplot", data: boxes, itemStyle: { color: "#d3e3fd", borderColor: PALETTE[0], borderWidth: 1.5 } },
-            { type: "scatter", data: outs.map(([i, x]) => [x, i]), symbolSize: 6, itemStyle: { color: SEMANTIC.bad } },
+            { type: "boxplot", data: boxes, boxWidth: [8, 22], itemStyle: { color: alpha(PALETTE[0], 0.18), borderColor: PALETTE[0], borderWidth: 1.5 } },
+            { type: "scatter", data: outs.map(([i, x]) => [x, i]), symbolSize: 7, itemStyle: { color: alpha(SEMANTIC.bad, 0.7), borderColor: L.surface, borderWidth: 1 } },
           ],
         },
       };
@@ -257,11 +258,12 @@ export function ExtraChart({ v, rows, columns }: { v: Visual; rows: Row[]; colum
       height: 300,
       option: {
         ...base,
-        tooltip: { formatter: (p: { name: string; value: number }) => `${p.name}<br/><b>${f(p.value)}</b> (${fmtNumber((p.value / total) * 100, 1)}٪)` },
+        tooltip: { ...L.tooltip, formatter: (p: { name: string; value: number; color: string }) => tipRows(p.name, [{ color: p.color, name: `${fmtNumber((p.value / total) * 100, 1)}٪`, value: f(p.value) }]) },
         series: [{
-          type: "treemap", roam: false, nodeClick: false, breadcrumb: { show: false }, width: "100%", height: "100%",
-          itemStyle: { borderColor: cssVar("--surface-1"), borderWidth: 2, gapWidth: 2 },
-          label: { show: true, formatter: (p: { name: string; value: number }) => `${p.name}\n${fmtNumber((p.value / total) * 100, 0)}٪`, color: "#fff", fontSize: 12, lineHeight: 16 },
+          type: "treemap", roam: false, nodeClick: false, breadcrumb: { show: false }, left: 0, top: 0, right: 0, bottom: 0,
+          itemStyle: { borderColor: L.surface, borderWidth: 3, gapWidth: 3, borderRadius: 10 },
+          label: { show: true, position: "insideTopRight", padding: [8, 10], formatter: (p: { name: string; value: number }) => `{n|${p.name}}\n{p|${fmtNumber((p.value / total) * 100, 0)}٪}`, rich: { n: { color: "#fff", fontSize: 12, fontWeight: 500, lineHeight: 18 }, p: { color: "rgba(255,255,255,.85)", fontSize: 18, fontWeight: 600, lineHeight: 24 } } },
+          upperLabel: { show: false },
           data,
         }],
       },

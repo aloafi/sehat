@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { ChevronDown, MessageCircleQuestion, RefreshCw, SendHorizontal, Sparkles } from "lucide-react";
 import { AiError, api } from "@/lib/api";
 import type { ChatMsg, DatasetFull, Visual, Widget } from "@/lib/types";
-import { DataTable, KpiValue, VisualChart, aggName } from "./vizview";
+import { DataTable, KpiTrend, KpiValue, VisualChart, aggName } from "./vizview";
 import { defaultAgg } from "@/lib/viz";
 import { Markdown } from "./markdown";
 import { Skeleton } from "./ui";
@@ -92,6 +92,7 @@ export function WidgetCard({
         ) : isKpi ? (
           <>
             <KpiValue v={v} rows={ds.rows} />
+            <KpiTrend v={v} rows={ds.rows} columns={ds.columns} />
             <p className="mt-2 text-xs text-muted">{v.share ? `نسبة من سجلات «${v.share.column}»` : v.y ? `${aggName(v.agg ?? defaultAgg(v.y))} · ${v.y}` : "عدد السجلات"}{ds.synthetic ? " · تجريبية" : ""}</p>
           </>
         ) : v.type === "table" ? (

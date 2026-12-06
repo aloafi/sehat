@@ -9,8 +9,8 @@ import type { EChartsCoreOption } from "echarts/core";
 
 echarts.use([LineChart, BarChart, PieChart, ScatterChart, HeatmapChart, GaugeChart, BoxplotChart, TreemapChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, MarkAreaComponent, GraphicComponent, VisualMapComponent, SVGRenderer]);
 
-/** Google data-viz palette: distinct hues, readable on white and dark. */
-export const PALETTE = ["#1a73e8", "#e8710a", "#12b5cb", "#d93025", "#9334e6", "#188038", "#f9ab00", "#e52592", "#5f6368", "#7cb342", "#a142f4", "#00897b"];
+/** Modern, calm palette: clearly distinct hues of similar weight; red/green kept for status meaning. */
+export const PALETTE = ["#3b6cf6", "#14b8a6", "#f59e0b", "#a855f7", "#ec4899", "#0ea5e9", "#f97316", "#64748b", "#84cc16", "#6366f1", "#06b6d4", "#e879f9"];
 /** Same category → same colour everywhere on the dashboard. */
 export function colorFor(name: string): string {
   let h = 0;
@@ -44,6 +44,45 @@ export function EChart({ option, height = 280, ariaLabel }: { option: EChartsCor
   }, [option]);
 
   return <div ref={ref} style={{ height, width: "100%", direction: "ltr" }} role="img" aria-label={ariaLabel} />;
+}
+
+/** rgba() from a hex colour. */
+export function alpha(hex: string, a: number) {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+/** Soft vertical (or horizontal) gradient fill used for bars and areas. */
+export function grad(color: string, dir: "v" | "h" = "v", from = 1, to = 0.72) {
+  const stops = [{ offset: 0, color: alpha(color, from) }, { offset: 1, color: alpha(color, to) }];
+  return new echarts.graphic.LinearGradient(dir === "h" ? 1 : 0, 0, 0, dir === "v" ? 1 : 0, stops);
+}
+export function areaGrad(color: string, top = 0.28) {
+  return new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: alpha(color, top) }, { offset: 1, color: alpha(color, 0) }]);
+}
+
+/** Shared look: floating card tooltips, hairline grids, no axis chrome, gentle motion. */
+export function look() {
+  const ink = cssVar("--ink"), muted = cssVar("--muted"), outline = cssVar("--outline"), surface = cssVar("--surface-1");
+  const dark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  const tooltip = {
+    backgroundColor: surface, borderWidth: 0, padding: [10, 14],
+    textStyle: { color: ink, fontSize: 12, fontFamily: baseTextStyle().fontFamily },
+    extraCssText: `border-radius:12px;box-shadow:0 8px 24px ${dark ? "rgba(0,0,0,.5)" : "rgba(15,23,42,.14)"};direction:rtl;text-align:right;`,
+  };
+  return {
+    ink, muted, outline, surface,
+    anim: { animationDuration: 650, animationEasing: "cubicOut" as const, animationDurationUpdate: 450 },
+    tooltip,
+    axisLabel: { color: muted, fontSize: 11, margin: 10 },
+    split: { lineStyle: { color: alpha(outline.startsWith("#") ? outline : "#c4c7c5", 0.7), width: 1 } },
+    legend: { icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 14, textStyle: { color: muted, fontSize: 11 } },
+  };
+}
+/** Tooltip body: title then one row per series with a colour dot and a right-aligned value. */
+export function tipRows(title: string, rows: { color: string; name: string; value: string }[]) {
+  const r = rows.map((x) => `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:150px;margin-top:4px"><span style="display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${x.color}"></span>${x.name}</span><b style="font-variant-numeric:tabular-nums">${x.value}</b></div>`).join("");
+  return `<div style="font-weight:600;margin-bottom:2px">${title}</div>${r}`;
 }
 
 export function baseTextStyle() {
