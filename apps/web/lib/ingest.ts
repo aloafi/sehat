@@ -373,3 +373,122 @@ export type CleanPlanLike = {
   rename?: Record<string, string>; drop_columns?: string[]; drop_rows_where_first_contains?: string[];
   unpivot?: { id_columns?: string[]; variable_name?: string; value_name?: string };
 };
+
+// ---------- multi-sheet / multi-table detection ----------
+export type DetectedTable = {
+  id: string;
+  sheet: string;
+  name: string;            // suggested dataset name (title above the table, or sheet name)
+  range: string;           // e.g. "A3:F40"
+  headerRow: number;       // 1-based row in the sheet
+  parsed: Parsed;          // after header detection + total rows removed
+  droppedTotals: number;
+  columns: string[];
+  rows: Record<string, string | number | null>[];
+  types: Record<string, GuessType>;
+  numericFilled: number;   // numeric columns that actually contain numbers
+  emptyColumns: string[];
+  findings: string[];      // personal-data findings (blocks import)
+  signature: string;       // same headers ⇒ same signature (for merging)
+};
+
+const colLetter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+const rowFilled = (r: unknown[] | undefined) => !!r && r.some(filled);
+const looksLikeHeader = (r: unknown[]) => {
+  const n = r.filter(filled).length;
+  const text = r.filter((c) => typeof c === "string" && c.trim() !== "" && !/^-?[\d,.]+$/.test(c.trim())).length;
+  return n >= 2 && text >= Math.ceil(n * 0.6);
+};
+
+type Block = { r0: number; r1: number; c0: number; c1: number; title?: string };
+
+/** Splits one sheet into separate tables: blocks separated by empty rows (when the next block starts with a header)
+ *  and side-by-side blocks separated by fully empty columns. A one-cell line right above a table becomes its title. */
+export function splitSheet(sheet: Sheet): Block[] {
+  const R = sheet.rows;
+  const W = Math.max(0, ...R.map((r) => r.length));
+  // 1) vertical bands of consecutive non-empty rows
+  const bands: { r0: number; r1: number }[] = [];
+  for (let i = 0; i < R.length; i++) {
+    if (!rowFilled(R[i])) continue;
+    let j = i; while (j + 1 < R.length && rowFilled(R[j + 1])) j++;
+    bands.push({ r0: i, r1: j }); i = j;
+  }
+  // 2) inside each band, split on fully empty columns
+  const raw: Block[] = [];
+  for (const b of bands) {
+    const used: boolean[] = Array.from({ length: W }, (_, c) => R.slice(b.r0, b.r1 + 1).some((r) => filled(r[c])));
+    const groups: { c0: number; c1: number }[] = [];
+    for (let c = 0; c < W; c++) {
+      if (!used[c]) continue;
+      let d = c; while (d + 1 < W && used[d + 1]) d++;
+      groups.push({ c0: c, c1: d }); c = d;
+    }
+    // a lone single column (e.g. labels split from numbers by a blank column) joins its neighbour
+    const merged: { c0: number; c1: number }[] = [];
+    for (const g of groups) {
+      const last = merged[merged.length - 1];
+      if (last && (g.c1 === g.c0 || last.c1 === last.c0)) last.c1 = g.c1; else merged.push({ ...g });
+    }
+    for (const g of merged) raw.push({ r0: b.r0, r1: b.r1, c0: g.c0, c1: g.c1 });
+  }
+  // 3) titles and continuation: a 1-row/1-cell block is a title for the block below it;
+  //    a block that does not start with a header row continues the block above it (same columns)
+  const out: Block[] = [];
+  let pendingTitle: string | undefined;
+  for (const b of raw) {
+    const cells = R.slice(b.r0, b.r1 + 1).flatMap((r) => r.slice(b.c0, b.c1 + 1)).filter(filled);
+    if (b.r0 === b.r1 && cells.length === 1 && typeof cells[0] === "string") { pendingTitle = String(cells[0]).trim().slice(0, 80); continue; }
+    const startsTable = [b.r0, b.r0 + 1].some((i) => i <= b.r1 && looksLikeHeader((R[i] ?? []).slice(b.c0, b.c1 + 1)));
+    const prev = out[out.length - 1];
+    if (prev && !startsTable && prev.c0 === b.c0 && prev.c1 === b.c1 && !pendingTitle) { prev.r1 = b.r1; continue; }
+    out.push({ ...b, title: pendingTitle }); pendingTitle = undefined;
+  }
+  return out.filter((b) => b.r1 - b.r0 >= 1 && b.c1 - b.c0 >= 1);
+}
+
+export function detectTables(sheets: Sheet[]): DetectedTable[] {
+  const out: DetectedTable[] = [];
+  for (const sh of sheets) {
+    const blocks = splitSheet(sh);
+    blocks.forEach((b, k) => {
+      const sub: Sheet = { name: sh.name, rows: sh.rows.slice(b.r0, b.r1 + 1).map((r) => r.slice(b.c0, b.c1 + 1)) };
+      const p = sheetToParsed(sub);
+      if (p.headers.length < 2) return;
+      const t = dropTotals(p);
+      const ds = toDataset(t.parsed);
+      if (!ds.rows.length) return;
+      const numericFilled = ds.columns.filter((c) => ds.types[c] === "number").length;
+      const above = sub.rows.slice(0, p.headerRow - 1).map((r) => r.filter(filled)).find((r) => r.length === 1 && typeof r[0] === "string");
+      const title = b.title || (above ? String(above[0]).trim().slice(0, 80) : undefined);
+      const base = title || (blocks.length > 1 ? `${sh.name} — جدول ${k + 1}` : sh.name);
+      out.push({
+        id: `${sh.name}#${k}`,
+        sheet: sh.name,
+        name: base,
+        range: `${colLetter(b.c0)}${b.r0 + p.headerRow}:${colLetter(b.c1)}${b.r1 + 1}`,
+        headerRow: b.r0 + p.headerRow,
+        parsed: t.parsed,
+        droppedTotals: t.dropped,
+        ...ds,
+        numericFilled,
+        emptyColumns: ds.columns.filter((c) => ds.types[c] === "empty"),
+        findings: scanDataset(ds.columns, ds.rows),
+        signature: [...ds.columns].sort().join("|"),
+      });
+    });
+  }
+  return out;
+}
+
+/** Stacks tables with identical columns into one, adding a «المصدر» column with each table's name. */
+export function mergeTables(tables: DetectedTable[], sourceColumn = "المصدر"): Parsed {
+  const headers = [sourceColumn, ...tables[0].parsed.headers];
+  const order = tables[0].parsed.headers;
+  const rows: unknown[][] = [];
+  for (const t of tables) {
+    const idx = order.map((h) => t.parsed.headers.indexOf(h));
+    for (const r of t.parsed.rows) rows.push([t.name, ...idx.map((i) => (i >= 0 ? r[i] : null))]);
+  }
+  return { headers, rows };
+}

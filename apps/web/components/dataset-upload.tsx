@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, FileSpreadsheet, ShieldAlert, Sparkles, UploadCloud, Wand2 } from "lucide-react";
 import { AiError, api } from "@/lib/api";
-import { applyPlan, dropTotals, parseWorkbook, scanDataset, sheetToParsed, toDataset, type GuessType, type Parsed, type Sheet } from "@/lib/ingest";
+import { applyPlan, detectTables, parseWorkbook, toDataset, type DetectedTable, type GuessType, type Parsed } from "@/lib/ingest";
+import { TablesOverview } from "./tables-overview";
 import type { CleanPlan } from "@/lib/types";
 import { Alert } from "./ui";
 
@@ -19,7 +20,7 @@ const typeCls: Record<GuessType, string> = {
 
 type State =
   | { k: "idle" }
-  | { k: "sheets"; file: string; sheets: Sheet[] }
+  | { k: "tables"; file: string; tables: DetectedTable[] }
   | { k: "blocked"; file: string; findings: string[] }
   | { k: "ready"; file: string; sheet: string; base: Parsed; auto: string[]; plan: CleanPlan | null; changes: string[]; columns: string[]; rows: Record<string, string | number | null>[]; types: Record<string, GuessType> }
   | { k: "done"; id?: string; findings?: string[]; ok: boolean };
@@ -41,9 +42,10 @@ export function DatasetUpload() {
     setBusy(true);
     try {
       const sheets = await parseWorkbook(file);
-      if (!sheets.length) throw new Error("الملف لا يحتوي بيانات");
-      if (sheets.length > 1) setSt({ k: "sheets", file: file.name, sheets });
-      else await pickSheet(file.name, sheets[0]);
+      const tables = detectTables(sheets);
+      if (!tables.length) throw new Error("لم أجد جدولاً فيه صف عناوين وصفوف بيانات في أي ورقة من الملف");
+      if (tables.length > 1) setSt({ k: "tables", file: file.name, tables });
+      else pickTable(file.name, tables[0]);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -61,20 +63,20 @@ export function DatasetUpload() {
     setSt({ k: "ready", file, sheet, base, auto, plan, changes, ...ds });
   }
 
-  async function pickSheet(file: string, sheet: Sheet) {
-    try { await stage(file, sheet); } catch (e) { setError((e as Error).message); }
-  }
-
-  async function stage(file: string, sheet: Sheet) {
-    const p = sheetToParsed(sheet);
-    const t = dropTotals(p);
-    const auto = [`صف العناوين: ${p.headerRow}`, ...(t.dropped ? [`حُذف ${t.dropped} صف إجمالي تلقائياً حتى لا تتضاعف الأرقام`] : [])];
-    const first = toDataset(t.parsed);
-    const findings = scanDataset(first.columns, first.rows);
-    if (findings.length) return setSt({ k: "blocked", file, findings });
-    setName(file.replace(/\.(xlsx|csv)$/i, ""));
-    build(file, sheet.name, t.parsed, auto, null);
-    organize(file, sheet.name, t.parsed, auto);
+  function pickTable(file: string, t: DetectedTable) {
+    try {
+      if (t.findings.length) return setSt({ k: "blocked", file, findings: t.findings });
+      const auto = [
+        `الورقة «${t.sheet}» · النطاق ${t.range} · صف العناوين ${t.headerRow}`,
+        ...(t.droppedTotals ? [`حُذف ${t.droppedTotals} صف إجمالي تلقائياً حتى لا تتضاعف الأرقام`] : []),
+        ...(t.emptyColumns.length ? [`أعمدة فارغة: ${t.emptyColumns.join("، ")}`] : []),
+      ];
+      const stem = file.replace(/\.(xlsx|csv)$/i, "");
+      setName(/^(csv|sheet\s*\d*|ورقة\s*\d*)$/i.test(t.name) ? stem : `${stem} — ${t.name}`.slice(0, 120));
+      setDesc("");
+      build(file, t.sheet, t.parsed, auto, null);
+      organize(file, t.sheet, t.parsed, auto);
+    } catch (e) { setError((e as Error).message); }
   }
 
   async function organize(file: string, sheet: string, base: Parsed, auto: string[]) {
@@ -118,7 +120,7 @@ export function DatasetUpload() {
         >
           <UploadCloud className="size-10 text-primary" aria-hidden />
           <p className="mt-3 font-semibold">ارفعي أي جدول بيانات</p>
-          <p className="mt-1 max-w-md text-sm text-muted">الصف الأول عناوين الأعمدة. يتعرّف النظام على نوع كل عمود، ثم يختار الذكاء الاصطناعي أنسب طريقة لعرضه.</p>
+          <p className="mt-1 max-w-md text-sm text-muted">يقرأ النظام كل أوراق الملف ويفصل كل جدول فيها، ويتعرّف على صف العناوين ونوع كل عمود.</p>
           <p className="mt-1 text-xs text-muted">‎.xlsx‎ أو ‎.csv‎ · حتى 5 ميجابايت · حتى 10,000 صف و50 عموداً</p>
           <button className="btn btn-primary mt-5" onClick={() => input.current?.click()} disabled={busy}>
             <FileSpreadsheet className="size-4" aria-hidden /> {busy ? "جارٍ الفحص…" : "اختيار ملف"}
@@ -127,19 +129,8 @@ export function DatasetUpload() {
         </div>
       )}
 
-      {st.k === "sheets" && (
-        <div className="card p-5">
-          <h2 className="font-medium">الملف يحتوي {st.sheets.length} أوراق — اختاري الورقة</h2>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {st.sheets.map((sh) => (
-              <button key={sh.name} onClick={() => pickSheet(st.file, sh)}
-                className="card flex items-center justify-between gap-3 p-4 text-right hover:border-primary">
-                <span className="font-medium">{sh.name}</span>
-                <span className="text-xs text-muted"><span className="num">{sh.rows.length}</span> صف</span>
-              </button>
-            ))}
-          </div>
-        </div>
+      {st.k === "tables" && (
+        <TablesOverview file={st.file} tables={st.tables} onReview={(t) => pickTable(st.file, t)} onCancel={() => setSt({ k: "idle" })} />
       )}
 
       {st.k === "blocked" && (
