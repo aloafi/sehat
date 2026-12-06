@@ -2,12 +2,14 @@
 
 import { useEffect, useRef } from "react";
 import * as echarts from "echarts/core";
-import { BarChart, LineChart } from "echarts/charts";
-import { GridComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
+import { BarChart, HeatmapChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
+import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
 import type { EChartsCoreOption } from "echarts/core";
 
-echarts.use([LineChart, BarChart, GridComponent, TooltipComponent, MarkLineComponent, SVGRenderer]);
+echarts.use([LineChart, BarChart, PieChart, ScatterChart, HeatmapChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, VisualMapComponent, SVGRenderer]);
+
+export const PALETTE = ["#0b8a83", "#c58b1b", "#4f6bd8", "#d1495b", "#5a9e3a", "#8a5cc2", "#2a9dcf", "#b5651d", "#6b7f7c", "#e07a5f", "#3d405b", "#81b29a"];
 
 export function cssVar(name: string): string {
   if (typeof window === "undefined") return "#000";

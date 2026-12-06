@@ -6,6 +6,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   BookOpen,
   ClipboardCheck,
+  Database,
+  KeyRound,
+  Sparkles,
   LayoutDashboard,
   LogOut,
   MoreHorizontal,
@@ -17,15 +20,18 @@ import {
 import { useAuth } from "./auth";
 import { Alert, Logo, Sheet, Skeleton } from "./ui";
 import { can, roleLabel } from "@/lib/roles";
+import { getSupabase } from "@/lib/supabase";
 import type { RoleName } from "@/lib/types";
 
 type NavItem = { href: string; label: string; short: string; icon: LucideIcon; allowed: (r: RoleName[]) => boolean };
 
 const NAV: NavItem[] = [
   { href: "/", label: "لوحة القيادة", short: "اللوحة", icon: LayoutDashboard, allowed: can.viewData },
-  { href: "/kpis", label: "سجل المؤشرات", short: "المؤشرات", icon: BookOpen, allowed: can.viewRegistry },
+  { href: "/assistant", label: "المساعد الذكي", short: "المساعد", icon: Sparkles, allowed: can.viewData },
+  { href: "/data", label: "مجموعات البيانات", short: "البيانات", icon: Database, allowed: can.datasets },
   { href: "/upload", label: "رفع البيانات", short: "الرفع", icon: Upload, allowed: can.upload },
-  { href: "/batches", label: "الدفعات والاعتماد", short: "الاعتماد", icon: ClipboardCheck, allowed: can.batches },
+  { href: "/batches", label: "دفعات المؤشرات", short: "الدفعات", icon: ClipboardCheck, allowed: can.batches },
+  { href: "/kpis", label: "سجل المؤشرات", short: "المؤشرات", icon: BookOpen, allowed: can.viewRegistry },
   { href: "/audit", label: "سجل التدقيق", short: "التدقيق", icon: ShieldCheck, allowed: can.audit },
   { href: "/admin", label: "المستخدمون والصلاحيات", short: "المستخدمون", icon: Users, allowed: can.admin },
 ];
@@ -39,6 +45,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const [more, setMore] = useState(false);
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+
+  async function changePassword() {
+    if (!me?.email) return;
+    const { error } = await getSupabase().auth.resetPasswordForEmail(me.email, { redirectTo: `${window.location.origin}/reset-password` });
+    setPwMsg(error ? error.message : "أرسلنا رابط التحقق إلى بريدك لتعيين كلمة المرور الجديدة.");
+  }
 
   useEffect(() => {
     if (ready && !session) router.replace("/login");
@@ -102,6 +115,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="m-3 rounded-2xl bg-surface-2 p-4">
           <p className="truncate text-sm font-semibold" title={displayName}>{displayName}</p>
           <p className="mt-0.5 truncate text-xs text-muted">{roles.map(roleLabel).join("، ") || "بلا صلاحيات"}</p>
+          <button onClick={changePassword} className="mt-3 flex w-full items-center gap-2 text-xs text-muted hover:text-ink">
+            <KeyRound className="size-3.5" aria-hidden /> تغيير كلمة المرور
+          </button>
+          {pwMsg && <p className="mt-1 text-xs text-good">{pwMsg}</p>}
           <button onClick={out} className="btn btn-outline mt-3 min-h-9 w-full text-sm">
             <LogOut className="size-4" aria-hidden /> تسجيل الخروج
           </button>
@@ -126,11 +143,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-28 sm:px-6 lg:px-10 lg:pt-8 lg:pb-12">
           {meError && <Alert kind="error">{meError}</Alert>}
-          {me && roles.length === 0 ? (
+          {me && (me.status !== "active" || roles.length === 0) ? (
             <div className="card mx-auto mt-10 max-w-lg p-8 text-center">
-              <h1 className="text-xl font-bold">حسابك بانتظار منح الصلاحيات</h1>
+              <h1 className="text-xl font-bold">{me.status === "disabled" ? "الحساب موقوف" : "حسابك بانتظار التفعيل"}</h1>
               <p className="mt-2 text-sm text-muted">
-                تم إنشاء الحساب بنجاح. سيمنحك مسؤول المنصة الدور المناسب، وبعدها تظهر لك البيانات.
+                {me.status === "disabled"
+                  ? "أوقف مسؤول المنصة هذا الحساب. تواصلي معه لإعادة تفعيله."
+                  : "تم إنشاء الحساب بنجاح. سيفعّله مسؤول المنصة ويحدد صلاحياتك، وبعدها تظهر لك البيانات."}
               </p>
               <button onClick={out} className="btn btn-outline mt-6">تسجيل الخروج</button>
             </div>
@@ -195,6 +214,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </div>
         )}
+        <button onClick={changePassword} className="btn btn-outline mb-2 w-full">
+          <KeyRound className="size-4" aria-hidden /> تغيير كلمة المرور
+        </button>
+        {pwMsg && <p className="mb-2 text-center text-xs text-good">{pwMsg}</p>}
         <button onClick={out} className="btn btn-outline w-full">
           <LogOut className="size-4" aria-hidden /> تسجيل الخروج
         </button>

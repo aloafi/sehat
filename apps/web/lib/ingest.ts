@@ -17,7 +17,8 @@ const HEADER_ALIASES: Record<string, Column> = {
   value: "value", "القيمة": "value",
 };
 
-const PII_HEADER = /(name|patient|mrn|medical.?record|national|iqama|passport|phone|mobile|email|dob|birth|address|اسم|مريض|المريض|هوية|إقامة|اقامة|جواز|جوال|هاتف|ميلاد|بريد|عنوان|ملف طبي)/i;
+export const PII_HEADER =
+  /(patient|mrn|medical.?record|national.?id|\bnid\b|iqama|passport|phone|mobile|e-?mail|dob|birth|address|first.?name|last.?name|full.?name|family.?name|person.?name|^name$|هوية|إقامة|اقامة|جواز|جوال|هاتف|ميلاد|بريد|عنوان|اسم المريض|المريض|الاسم الكامل|اسم العائلة|الاسم الأول|^الاسم$|^اسم$|ملف طبي|رقم الملف)/i;
 const NATIONAL_ID = /(^|\D)[12]\d{9}(\D|$)/;
 const PHONE = /(^|\D)(\+?966|0)5\d{8}(\D|$)/;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
@@ -184,4 +185,76 @@ export function templateCsv(kpis: Kpi[], orgs: Org[]): string {
     else lines.push([k.code, h, p, "", "", ""].join(","));
   }
   return "﻿" + lines.join("\r\n") + "\r\n";
+}
+
+// ---------- flexible datasets ----------
+const AR_DIGITS = /[٠-٩]/g;
+function latinDigits(s: string) {
+  return s.replace(AR_DIGITS, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+}
+
+export type GuessType = "number" | "date" | "category" | "text" | "empty";
+
+function normCell(v: unknown): string | number | null {
+  if (v === null || v === undefined) return null;
+  if (v instanceof Date) {
+    const y = v.getUTCFullYear(), m = String(v.getUTCMonth() + 1).padStart(2, "0"), d = String(v.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "boolean") return v ? "نعم" : "لا";
+  let s = latinDigits(String(v)).trim();
+  if (s === "") return null;
+  if (/^-?[\d,]+(\.\d+)?$/.test(s) && /\d/.test(s)) {
+    const n = Number(s.replace(/,/g, ""));
+    if (Number.isFinite(n)) return n;
+  }
+  const dm = s.match(/^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?$/);
+  if (dm) s = `${dm[1]}-${dm[2].padStart(2, "0")}${dm[3] ? "-" + dm[3].padStart(2, "0") : ""}`;
+  return s;
+}
+
+export function toDataset(parsed: Parsed): { columns: string[]; rows: Record<string, string | number | null>[]; types: Record<string, GuessType> } {
+  const seen = new Map<string, number>();
+  const columns = parsed.headers.map((h, i) => {
+    let name = (h || `عمود ${i + 1}`).replace(/\s+/g, " ").trim().slice(0, 60);
+    const n = seen.get(name) ?? 0;
+    seen.set(name, n + 1);
+    if (n) name = `${name} (${n + 1})`.slice(0, 60);
+    return name;
+  });
+  const rows = parsed.rows
+    .filter((r) => r.some((c) => c !== null && c !== undefined && String(c).trim() !== ""))
+    .map((r) => {
+      const o: Record<string, string | number | null> = {};
+      columns.forEach((c, i) => (o[c] = normCell(r[i])));
+      return o;
+    });
+  const types: Record<string, GuessType> = {};
+  for (const c of columns) {
+    const vals = rows.map((r) => r[c]).filter((v) => v !== null && v !== "");
+    if (!vals.length) types[c] = "empty";
+    else if (vals.every((v) => typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])(-[0-3]\d)?$/.test(v))) types[c] = "date";
+    else if (vals.every((v) => typeof v === "number")) types[c] = "number";
+    else if (new Set(vals.map(String)).size <= 60) types[c] = "category";
+    else types[c] = "text";
+  }
+  return { columns, rows, types };
+}
+
+export function scanDataset(columns: string[], rows: Record<string, unknown>[]): string[] {
+  const f = new Set<string>();
+  columns.forEach((c) => PII_HEADER.test(c) && f.add(`عمود يُشتبه أنه بيانات شخصية: «${c}»`));
+  for (const r of rows) {
+    for (const raw of Object.values(r)) {
+      if (raw === null || raw === undefined) continue;
+      const v = String(raw);
+      if (typeof raw === "number" && /^(966)?5\d{8}$/.test(v)) f.add("قيم تطابق نمط رقم الجوال");
+      if (NATIONAL_ID.test(v)) f.add("قيم تطابق نمط رقم الهوية/الإقامة");
+      if (PHONE.test(v)) f.add("قيم تطابق نمط رقم الجوال");
+      if (EMAIL.test(v)) f.add("قيم تطابق نمط البريد الإلكتروني");
+    }
+    if (f.size >= 6) break;
+  }
+  return [...f];
 }

@@ -17,6 +17,18 @@ const actionLabel: Record<string, string> = {
   "batch.rejected": "رفض دفعة",
   "role.granted": "منح صلاحية",
   "role.revoked": "سحب صلاحية",
+  "user.activated": "تفعيل حساب",
+  "user.disabled": "إيقاف حساب",
+  "user.enabled": "إعادة تفعيل حساب",
+  "dataset.submitted": "رفع مجموعة بيانات",
+  "dataset.quarantined": "حجز مجموعة بيانات (اشتباه بيانات شخصية)",
+  "dataset.published": "اعتماد ونشر مجموعة بيانات",
+  "dataset.rejected": "رفض مجموعة بيانات",
+  "dataset.deleted": "حذف مجموعة بيانات",
+  "synthetic.deleted": "حذف البيانات التجريبية",
+  "ai.chat": "محادثة مع المساعد الذكي",
+  "ai.brief": "توليد موجز تنفيذي",
+  "ai.viz": "اقتراح عرض بالذكاء الاصطناعي",
 };
 
 export default function AuditPage() {
@@ -69,6 +81,7 @@ export default function AuditPage() {
                 <p className="truncate text-xs text-muted">
                   <span dir="ltr">{e.actor ?? "النظام"}</span>
                   {e.payload && "file" in e.payload ? <> · {String(e.payload.file)}</> : null}
+                  {e.payload && "name" in e.payload ? <> · {String(e.payload.name)}</> : null}
                   {e.payload && "role" in e.payload ? <> · {String(e.payload.role)}</> : null}
                 </p>
               </div>

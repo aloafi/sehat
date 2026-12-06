@@ -21,6 +21,7 @@ import { Alert, PageHeader, Skeleton, SyntheticBanner } from "@/components/ui";
 import { EChart, baseTextStyle, cssVar } from "@/components/chart";
 import { useAuth } from "@/components/auth";
 import { can } from "@/lib/roles";
+import { AiBrief } from "@/components/ai-brief";
 
 const additivityLabel: Record<Kpi["additivity"], string> = {
   additive: "تجميعي",
@@ -161,6 +162,8 @@ export default function Dashboard() {
           ))}
         </div>
       )}
+
+      {period && <AiBrief org={scope || null} period={period} />}
 
       {/* KPI cards */}
       <section aria-label="المؤشرات" className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-3 lg:gap-4">

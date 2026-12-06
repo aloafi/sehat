@@ -3,14 +3,16 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, User } from "lucide-react";
-import { getSupabase } from "@/lib/supabase";
+import { getRemember, getSupabase, setRemember } from "@/lib/supabase";
 import { useAuth } from "@/components/auth";
 import { Alert, Logo } from "@/components/ui";
 
 export default function LoginPage() {
   const router = useRouter();
   const { session, ready } = useAuth();
-  const [mode, setMode] = useState<"in" | "up">("in");
+  const [mode, setMode] = useState<"in" | "up" | "reset">("in");
+  const [remember, setRem] = useState(true);
+  useEffect(() => setRem(getRemember()), []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -29,11 +31,17 @@ export default function LoginPage() {
     setInfo(null);
     const sb = getSupabase();
     try {
-      if (mode === "in") {
+      if (mode === "reset") {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
+        if (error) throw error;
+        setInfo("إن كان البريد مسجلاً فسيصلك رابط لتعيين كلمة مرور جديدة.");
+      } else if (mode === "in") {
+        setRemember(remember);
         const { error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
         router.replace("/");
       } else {
+        setRemember(remember);
         if (password.length < 10) throw new Error("كلمة المرور يجب ألا تقل عن 10 أحرف");
         const { data, error } = await sb.auth.signUp({
           email,
@@ -42,7 +50,7 @@ export default function LoginPage() {
         });
         if (error) throw error;
         if (data.session) router.replace("/");
-        else setInfo("أُرسل رابط التفعيل إلى بريدك. افتحيه ثم سجّلي الدخول.");
+        else setInfo("تم إنشاء الحساب. سيُفعَّل بعد موافقة مسؤول المنصة وتحديد صلاحياتك.");
       }
     } catch (err) {
       const m = (err as Error).message;
@@ -70,7 +78,7 @@ export default function LoginPage() {
         </div>
 
         <div className="card p-6 sm:p-7">
-          <div className="mb-6 grid grid-cols-2 rounded-full bg-surface-2 p-1 text-sm font-semibold" role="tablist">
+          {mode !== "reset" && <div className="mb-6 grid grid-cols-2 rounded-full bg-surface-2 p-1 text-sm font-semibold" role="tablist">
             {(["in", "up"] as const).map((m) => (
               <button
                 key={m}
@@ -82,7 +90,13 @@ export default function LoginPage() {
                 {m === "in" ? "تسجيل الدخول" : "حساب جديد"}
               </button>
             ))}
-          </div>
+          </div>}
+          {mode === "reset" && (
+            <div className="mb-5">
+              <h2 className="text-lg font-bold">استعادة كلمة المرور</h2>
+              <p className="mt-1 text-sm text-muted">سنرسل رابط التحقق إلى بريدك لتعيين كلمة مرور جديدة.</p>
+            </div>
+          )}
 
           <form onSubmit={submit} className="flex flex-col gap-4">
             {mode === "up" && (
@@ -101,7 +115,7 @@ export default function LoginPage() {
                 <input className="field pr-10" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
               </div>
             </label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
+            {mode !== "reset" && <label className="flex flex-col gap-1.5 text-sm font-medium">
               كلمة المرور
               <div className="relative">
                 <Lock className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -116,19 +130,38 @@ export default function LoginPage() {
                   autoComplete={mode === "in" ? "current-password" : "new-password"}
                 />
               </div>
-            </label>
+            </label>}
+
+            {mode !== "reset" && (
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <label className="flex cursor-pointer items-center gap-2 select-none">
+                  <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={remember} onChange={(e) => setRem(e.target.checked)} />
+                  تذكرني
+                </label>
+                {mode === "in" && (
+                  <button type="button" className="text-primary hover:underline" onClick={() => { setMode("reset"); setError(null); setInfo(null); }}>
+                    نسيت كلمة المرور؟
+                  </button>
+                )}
+              </div>
+            )}
 
             {error && <Alert kind="error">{error}</Alert>}
             {info && <Alert kind="success">{info}</Alert>}
 
             <button className="btn btn-primary mt-1 w-full" disabled={busy}>
-              {busy ? "جارٍ…" : mode === "in" ? "دخول" : "إنشاء الحساب"}
+              {busy ? "جارٍ…" : mode === "in" ? "دخول" : mode === "up" ? "إنشاء الحساب" : "إرسال رابط التحقق"}
             </button>
+            {mode === "reset" && (
+              <button type="button" className="btn btn-outline w-full" onClick={() => { setMode("in"); setError(null); setInfo(null); }}>
+                العودة لتسجيل الدخول
+              </button>
+            )}
           </form>
 
           {mode === "up" && (
             <p className="mt-5 text-xs leading-relaxed text-muted">
-              الحساب الجديد لا يرى أي بيانات حتى يمنحه مسؤول المنصة صلاحية مناسبة.
+              يُفعَّل الحساب الجديد بعد موافقة مسؤول المنصة الذي يحدد صلاحياتك.
             </p>
           )}
         </div>

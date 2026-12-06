@@ -1,8 +1,14 @@
 import { getSupabase } from "./supabase";
 import type {
+  AiScope,
   AuditEvent,
   Batch,
   BatchRow,
+  ChatMsg,
+  Conversation,
+  DatasetFull,
+  DatasetMeta,
+  DsColumn,
   Kpi,
   KpiValue,
   Me,
@@ -10,6 +16,7 @@ import type {
   SubmitResult,
   UnitValue,
   UserRow,
+  VizSpec,
 } from "./types";
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
@@ -22,6 +29,37 @@ function friendlyError(msg: string): string {
   if (/JWT|jwt|token/i.test(msg)) return "انتهت الجلسة، يرجى تسجيل الدخول من جديد.";
   if (/Failed to fetch|NetworkError/i.test(msg)) return "تعذّر الاتصال بالخادم. تحققي من الاتصال بالإنترنت.";
   return msg;
+}
+
+export class AiError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+  }
+}
+
+async function ai<T>(body: Record<string, unknown>): Promise<T> {
+  const sb = getSupabase();
+  const { data: s } = await sb.auth.getSession();
+  const token = s.session?.access_token;
+  if (!token) throw new AiError("auth", "يلزم تسجيل الدخول");
+  const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/ai`;
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new AiError("network", "تعذّر الاتصال بخدمة الذكاء الاصطناعي");
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new AiError(j.error ?? "error", j.message ?? "تعذّر الحصول على رد");
+  return j as T;
 }
 
 export const api = {
@@ -47,4 +85,39 @@ export const api = {
   users: () => rpc<UserRow[]>("api_users"),
   setRole: (user: string, role: string, grant: boolean) =>
     rpc<UserRow[]>("api_set_role", { p_user: user, p_role: role, p_grant: grant }),
+  activateUser: (user: string, roles: string[]) => rpc<UserRow[]>("api_activate_user", { p_user: user, p_roles: roles }),
+  setUserStatus: (user: string, status: "active" | "disabled") =>
+    rpc<UserRow[]>("api_set_user_status", { p_user: user, p_status: status }),
+  syntheticSummary: () => rpc<{ kpi_values: number; datasets: number }>("api_synthetic_summary"),
+  deleteSynthetic: (confirm: string) =>
+    rpc<{ kpi_values: number; batches: number; datasets: number }>("api_delete_synthetic", { p_confirm: confirm }),
+
+  // flexible datasets
+  datasets: () => rpc<DatasetMeta[]>("api_datasets"),
+  dataset: (id: string) => rpc<DatasetFull>("api_dataset", { p_id: id, p_limit: 10000 }),
+  submitDataset: (name: string, description: string, file: string, columns: string[], rows: Record<string, unknown>[]) =>
+    rpc<{ status: string; quarantined: boolean; id?: string; findings?: string[]; columns?: DsColumn[] }>("api_submit_dataset", {
+      p_name: name,
+      p_description: description,
+      p_file: file,
+      p_columns: columns,
+      p_rows: rows,
+      p_attest: true,
+    }),
+  reviewDataset: (id: string, decision: "approve" | "reject", note: string | null) =>
+    rpc<{ status: string }>("api_review_dataset", { p_id: id, p_decision: decision, p_note: note }),
+  deleteDataset: (id: string) => rpc<void>("api_delete_dataset", { p_id: id }),
+  saveViz: (id: string, viz: VizSpec, source: string) => rpc<void>("api_save_viz", { p_id: id, p_viz: viz, p_source: source }),
+
+  // AI
+  conversations: () => rpc<Conversation[]>("api_conversations"),
+  conversation: (id: string) =>
+    rpc<{ id: string; title: string; scope: AiScope | null; messages: ChatMsg[] }>("api_conversation", { p_id: id }),
+  deleteConversation: (id: string) => rpc<void>("api_delete_conversation", { p_id: id }),
+  aiStatus: () => ai<{ configured: boolean; model: string; used_today: number; limit: number; allowed: boolean }>({ action: "status" }),
+  aiBrief: (org: string | null, period: string | null) =>
+    ai<{ text: string; period: string; synthetic: boolean; model: string }>({ action: "brief", org, period }),
+  aiChat: (message: string, scope: AiScope, conversationId: string | null) =>
+    ai<{ conversation_id: string; reply: string; model: string }>({ action: "chat", message, scope, conversation_id: conversationId }),
+  aiViz: (datasetId: string) => ai<{ viz: VizSpec; model: string }>({ action: "viz", dataset_id: datasetId }),
 };

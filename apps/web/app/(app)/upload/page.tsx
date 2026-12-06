@@ -9,6 +9,7 @@ import { parseFile, prevalidate, scan, templateCsv, toRows, type CleanRow, type 
 import { Alert, PageHeader } from "@/components/ui";
 import { useAuth } from "@/components/auth";
 import { can } from "@/lib/roles";
+import { DatasetUpload } from "@/components/dataset-upload";
 
 type Stage =
   | { k: "idle" }
@@ -24,6 +25,7 @@ export default function UploadPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
+  const [tab, setTab] = useState<"any" | "kpi">("any");
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -83,7 +85,14 @@ export default function UploadPage() {
 
   return (
     <div>
-      <PageHeader title="رفع البيانات" subtitle="بيانات مجمّعة شهرياً لكل منشأة فقط — يُفحص الملف في متصفحك قبل أن يُرسل" />
+      <PageHeader title="رفع البيانات" subtitle="بيانات مجمّعة فقط — يُفحص الملف في متصفحك قبل أن يُرسل، ثم في الخادم" />
+      <div className="mb-5 grid max-w-xl grid-cols-2 rounded-full bg-surface-2 p-1 text-sm font-semibold" role="tablist">
+        {([["any", "أي بيانات جدولية"], ["kpi", "مؤشرات بالقالب المعتمد"]] as const).map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={`min-h-10 rounded-full px-3 transition ${tab === k ? "bg-surface-1 text-ink shadow-sm" : "text-muted"}`}>{l}</button>
+        ))}
+      </div>
+      {tab === "any" ? <DatasetUpload /> : <>
       {error && <div className="mb-4"><Alert kind="error" onClose={() => setError(null)}>{error}</Alert></div>}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
@@ -240,6 +249,7 @@ export default function UploadPage() {
           </details>
         </aside>
       </div>
+      </>}
     </div>
   );
 }

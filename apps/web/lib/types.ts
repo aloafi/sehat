@@ -6,7 +6,7 @@ export type RoleName =
   | "platform_admin"
   | "auditor";
 
-export type Me = { user_id: string; email: string | null; full_name: string | null; roles: RoleName[] };
+export type Me = { user_id: string; email: string | null; full_name: string | null; status: "pending" | "active" | "disabled"; roles: RoleName[] };
 
 export type Org = { code: string; name: string; type: "cluster" | "hospital"; parent: string | null; region: string | null };
 
@@ -84,7 +84,7 @@ export type AuditEvent = {
   hash: string;
 };
 
-export type UserRow = { user_id: string; email: string; name: string | null; created_at: string; roles: RoleName[] };
+export type UserRow = { user_id: string; email: string; name: string | null; created_at: string; status: "pending" | "active" | "disabled"; roles: RoleName[] };
 
 export type SubmitResult = {
   batch_id: string;
@@ -94,3 +94,49 @@ export type SubmitResult = {
   errors: { row: number; messages: string[] }[];
   error_count?: number;
 };
+
+export type ColType = "number" | "date" | "category" | "text" | "empty";
+export type DsColumn = { name: string; type: ColType; distinct?: number; filled?: number };
+
+export type DatasetMeta = {
+  id: string;
+  name: string;
+  description: string | null;
+  file: string | null;
+  status: "submitted" | "published" | "rejected";
+  rows: number;
+  columns: DsColumn[];
+  synthetic: boolean;
+  created_at: string;
+  created_by: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  note: string | null;
+  has_viz: boolean;
+  mine: boolean;
+  can_review: boolean;
+};
+
+export type VisualType = "kpi" | "line" | "bar" | "stacked_bar" | "donut" | "scatter" | "heatmap" | "table";
+export type Agg = "sum" | "avg" | "count" | "min" | "max";
+export type Visual = { type: VisualType; title: string; x?: string; y?: string; group?: string; agg?: Agg; sort?: "asc" | "desc" | "none"; limit?: number; why: string };
+export type VizSpec = { headline: string; visuals: Visual[] };
+
+export type DatasetFull = {
+  id: string;
+  name: string;
+  description: string | null;
+  status: DatasetMeta["status"];
+  synthetic: boolean;
+  columns: DsColumn[];
+  rows_count: number;
+  viz: VizSpec | null;
+  viz_source: string | null;
+  viz_at: string | null;
+  created_at: string;
+  rows: Record<string, string | number | null>[];
+};
+
+export type Conversation = { id: string; title: string; scope: AiScope | null; updated_at: string };
+export type AiScope = { type: "kpi"; org: string | null; period: string | null } | { type: "dataset"; id: string };
+export type ChatMsg = { role: "user" | "assistant"; content: string; at?: string };
