@@ -30,9 +30,11 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/culori": "^4.0.1",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "culori": "^4.0.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.0",
     "tailwindcss": "^4.3.5",
