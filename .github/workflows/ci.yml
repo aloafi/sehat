@@ -57,6 +57,20 @@ jobs:
       - name: pgTAP (authorization matrix + behaviour)
         run: supabase test db
 
+  functions:
+    name: edge functions (deno check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/ai/index.ts supabase/functions/cortex/index.ts supabase/functions/ai-gateway/index.ts
+      - name: Only ai-gateway may call the model provider
+        run: |
+          hits=$(grep -rln "api.anthropic.com" supabase/functions | grep -v "_shared/gateway-core.ts" || true)
+          if [ -n "$hits" ]; then echo "Direct provider calls outside the gateway: $hits"; exit 1; fi
+
   secrets:
     name: gitleaks
     runs-on: ubuntu-latest
