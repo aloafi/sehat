@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, Database, FileSpreadsheet, Folder, FolderInput, Pencil, Plus, Search, Table2, Trash2, Wand2 } from "lucide-react";
+import { BrainCircuit, ChevronDown, ChevronLeft, Database, FileSpreadsheet, Folder, FolderInput, FolderPlus, GripVertical, History, Pencil, Plus, Search, Table2, Trash2, Undo2, Wand2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { DatasetMeta } from "@/lib/types";
 import { fmtDateTime } from "@/lib/format";
@@ -29,6 +29,13 @@ export default function DataList() {
   const [move, setMove] = useState<{ d: DatasetMeta; name: string; folder: string; fresh: string } | null>(null);
   const [folderEdit, setFolderEdit] = useState<{ from: string; to: string } | null>(null);
   const [delAsk, setDelAsk] = useState(false);
+  // drag & drop between folders; empty folders live here until a table is moved into them
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [extra, setExtra] = useState<string[]>([]);
+  const [newFolder, setNewFolder] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ id: string; from: string; name: string } | null>(null);
+  const [hist, setHist] = useState<{ d: DatasetMeta; items: Awaited<ReturnType<typeof api.datasetHistory>> | null } | null>(null);
   const canOrganize = !!me && me.roles.some((r) => ["report_editor", "data_steward", "platform_admin"].includes(r));
 
   // One folder per workbook (or wherever someone moved it); folders and tables sorted by name.
@@ -40,8 +47,26 @@ export default function DataList() {
       if (needle && ![d.name, f, d.file ?? "", d.sheet ?? ""].some((x) => x.toLowerCase().includes(needle))) continue;
       m.set(f, [...(m.get(f) ?? []), d]);
     }
+    if (!needle) for (const f of extra) if (!m.has(f)) m.set(f, []);
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "ar")).map(([f, ds]) => [f, ds.sort((x, y) => x.name.localeCompare(y.name, "ar"))] as const);
-  }, [list, q]);
+  }, [list, q, extra]);
+
+  /** Moves a table to another folder at once (optimistic), then saves; the move can be undone. */
+  async function moveTo(id: string, folder: string, quiet = false) {
+    const d = list?.find((x) => x.id === id);
+    if (!d || (d.folder || "عام") === folder) return;
+    const from = d.folder || "عام";
+    setList((l) => l?.map((x) => (x.id === id ? { ...x, folder } : x)) ?? l);
+    try {
+      await api.organizeDataset(id, { folder });
+      setExtra((e) => e.filter((f) => f !== folder));
+      if (!quiet) { setUndo({ id, from, name: d.name }); setOk(`نُقل «${d.name}» إلى «${folder}».`); }
+    } catch (e) { setError((e as Error).message); load(); }
+  }
+  async function openHistory(d: DatasetMeta) {
+    setHist({ d, items: null });
+    try { setHist({ d, items: await api.datasetHistory(d.id) }); } catch (e) { setError((e as Error).message); setHist(null); }
+  }
 
   async function saveMove() {
     if (!move) return;
@@ -123,7 +148,14 @@ export default function DataList() {
         </ol>
       )}
       {error && <div className="mb-4"><Alert kind="error" onClose={() => setError(null)}>{error}</Alert></div>}
-      {ok && <div className="mb-4"><Alert kind="success" onClose={() => setOk(null)}>{ok}</Alert></div>}
+      {ok && (
+        <div className="sticky top-2 z-20 mb-4">
+          <Alert kind="success" onClose={() => { setOk(null); setUndo(null); }}>
+            {ok}
+            {undo && <button className="ms-2 inline-flex items-center gap-1 font-semibold underline" onClick={() => { const u = undo; setUndo(null); setOk(null); moveTo(u.id, u.from, true).then(() => setOk(`أُعيد «${u.name}» إلى «${u.from}».`)); }}><Undo2 className="size-3.5" aria-hidden /> تراجع</button>}
+          </Alert>
+        </div>
+      )}
 
       {list && list.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -132,6 +164,9 @@ export default function DataList() {
             <input className="field w-full pr-9" placeholder="ابحثي باسم الجدول أو الملف أو المجلد" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث" />
           </div>
           <span className="text-xs text-muted"><span className="num">{folders.length}</span> مجلد · <span className="num">{list.length}</span> جدول</span>
+          <span className="flex-1" />
+          {canOrganize && <button className="btn btn-outline min-h-10 px-3 text-sm" onClick={() => setNewFolder("")}><FolderPlus className="size-4" aria-hidden /> مجلد جديد</button>}
+          {canOrganize && <span className="hidden text-xs text-muted lg:inline">اسحبي أي جدول وأفلتيه على مجلد لنقله</span>}
         </div>
       )}
 
@@ -142,12 +177,15 @@ export default function DataList() {
       ) : (
         <div className="flex flex-col gap-3">
           {folders.map(([f, items], fi) => (
-            <details key={f} open={fi < 4 || !!q} className="card overflow-hidden">
+            <details key={f} open={fi < 4 || !!q || items.length === 0 || over === f} className={`card overflow-hidden transition-[box-shadow,background-color] ${over === f ? "bg-primary-container/40 ring-2 ring-primary" : drag ? "ring-1 ring-dashed ring-outline-strong" : ""}`}
+              onDragOver={(e) => { if (drag) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (over !== f) setOver(f); } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver((o) => (o === f ? null : o)); }}
+              onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData("text/x-dataset") || drag; setOver(null); setDrag(null); if (id) moveTo(id, f); }}>
               <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-surface-2 sm:px-5">
                 <Folder className="size-5 shrink-0 text-primary" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{f}</span>
-                  <span className="block text-xs text-muted"><span className="num">{items.length}</span> {items.length === 1 ? "جدول" : "جداول"}{items.some((d) => d.status === "submitted") ? ` · ${items.filter((d) => d.status === "submitted").length} بانتظار الاعتماد` : ""}</span>
+                  <span className="block text-xs text-muted">{items.length === 0 ? "مجلد جديد فارغ" : <><span className="num">{items.length}</span> {items.length === 1 ? "جدول" : "جداول"}</>}{items.some((d) => d.status === "submitted") ? ` · ${items.filter((d) => d.status === "submitted").length} بانتظار الاعتماد` : ""}</span>
                 </span>
                 {items.some((d) => d.can_review) && (
                   <button className="btn btn-primary min-h-8 px-3 text-xs" disabled={busy}
@@ -162,11 +200,18 @@ export default function DataList() {
                 )}
                 <ChevronDown className="size-4 text-muted" aria-hidden />
               </summary>
+              {items.length === 0 && (
+                <p className="border-t border-dashed border-outline-strong px-5 py-6 text-center text-sm text-muted">{drag ? "أفلتي الجدول هنا" : "اسحبي جدولاً إلى هذا المجلد، أو اختاريه من «تنظيم». يُحفظ المجلد عند نقل أول جدول إليه."}</p>
+              )}
               <ul className="divide-y divide-outline border-t border-outline">
                 {items.map((d) => (
-                  <li key={d.id} className="flex flex-col gap-3 px-4 py-3 sm:px-5 lg:flex-row lg:items-center">
+                  <li key={d.id} draggable={canOrganize}
+                    onDragStart={(e) => { e.dataTransfer.setData("text/x-dataset", d.id); e.dataTransfer.effectAllowed = "move"; setDrag(d.id); }}
+                    onDragEnd={() => { setDrag(null); setOver(null); }}
+                    className={`flex flex-col gap-3 px-4 py-3 sm:px-5 lg:flex-row lg:items-center ${canOrganize ? "lg:cursor-grab" : ""} ${drag === d.id ? "opacity-40" : ""}`}>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {canOrganize && <GripVertical className="hidden size-4 shrink-0 text-outline-strong lg:block" aria-hidden />}
                         <FileSpreadsheet className="size-4 shrink-0 text-good" aria-hidden />
                         <p className="font-medium leading-snug">{d.name}</p>
                         <span className={`chip ${statusMeta[d.status].cls}`}>{statusMeta[d.status].label}</span>
@@ -186,7 +231,9 @@ export default function DataList() {
                         <Link href={`/explorer?id=${d.id}&build=1`} className="btn btn-primary min-h-9 px-3 text-sm"><Wand2 className="size-4" aria-hidden /> ابنِ لوحة</Link>
                       )}
                       {d.status !== "rejected" && <Link href={`/explorer?id=${d.id}`} className="btn btn-tonal min-h-9 px-3 text-sm"><Table2 className="size-4" aria-hidden /> استكشاف</Link>}
+                      {d.status !== "rejected" && d.rows > 0 && <Link href={`/brief?id=${d.id}`} className="btn btn-outline min-h-9 px-3 text-sm" title="إحاطة تنفيذية"><BrainCircuit className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">إحاطة</span></Link>}
                       {d.status !== "rejected" && <Link href={`/data/view?id=${d.id}`} className="btn btn-outline min-h-9 px-3 text-sm">عرض <ChevronLeft className="size-4" aria-hidden /></Link>}
+                      <button className="btn btn-outline min-h-9 px-3 text-sm" onClick={() => openHistory(d)} title="سجل التغييرات"><History className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">السجل</span></button>
                       {(canOrganize || d.can_delete) && <button className="btn btn-outline min-h-9 px-3 text-sm" onClick={() => setMove({ d, name: d.name, folder: d.folder, fresh: "" })}><FolderInput className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">تنظيم</span></button>}
                       {d.can_accept_edit && <button className="btn btn-primary min-h-9 px-3 text-sm" disabled={busy} onClick={() => acceptEdit(d)}>اعتماد التعديل</button>}
                       {d.can_review && (
@@ -243,6 +290,40 @@ export default function DataList() {
         )}
       </Sheet>
 
+      <Sheet open={newFolder !== null} onClose={() => setNewFolder(null)} title="مجلد جديد">
+        {newFolder !== null && (
+          <div className="flex flex-col gap-4">
+            <input className="field" value={newFolder} onChange={(e) => setNewFolder(e.target.value)} maxLength={120} autoFocus placeholder="مثال: تقارير الطوارئ 2026" aria-label="اسم المجلد"
+              onKeyDown={(e) => { if (e.key === "Enter" && newFolder.trim()) { setExtra((x) => [...new Set([...x, newFolder.trim()])]); setNewFolder(null); } }} />
+            {folders.some(([f]) => f === newFolder.trim()) && <p className="text-xs text-warn">يوجد مجلد بهذا الاسم.</p>}
+            <p className="text-xs text-muted">يظهر المجلد فوراً في القائمة؛ اسحبي إليه الجداول أو انقليها من «تنظيم».</p>
+            <div className="flex gap-2">
+              <button className="btn btn-outline flex-1" onClick={() => setNewFolder(null)}>إلغاء</button>
+              <button className="btn btn-primary flex-1" disabled={!newFolder.trim() || folders.some(([f]) => f === newFolder.trim())} onClick={() => { setExtra((x) => [...new Set([...x, newFolder.trim()])]); setNewFolder(null); }}>إنشاء</button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={!!hist} onClose={() => setHist(null)} title={`سجل «${hist?.d.name ?? ""}»`}>
+        {hist && (hist.items === null ? <div className="grid gap-2">{[0, 1, 2].map((k) => <Skeleton key={k} className="h-14" />)}</div> : hist.items.length === 0 ? <p className="text-sm text-muted">لا توجد أحداث مسجلة.</p> : (
+          <ol className="relative ms-2 border-s-2 border-outline ps-5">
+            {hist.items.map((h, k) => {
+              const m = HISTORY[h.action] ?? { label: h.action, cls: "bg-surface-3" };
+              return (
+                <li key={k} className="relative pb-4 last:pb-0">
+                  <span className={`absolute -start-[1.72rem] top-1 size-3 rounded-full ring-4 ring-surface-1 ${m.cls}`} aria-hidden />
+                  <p className="text-sm font-medium">{m.label}</p>
+                  <p className="text-xs text-muted">{h.actor} · {fmtDateTime(h.at)}</p>
+                  {describeHistory(h) && <p className="mt-1 text-xs">{describeHistory(h)}</p>}
+                </li>
+              );
+            })}
+          </ol>
+        ))}
+        <p className="mt-4 text-[11px] text-muted">من سجل التدقيق المتسلسل؛ لا يمكن تعديله أو حذفه.</p>
+      </Sheet>
+
       <Sheet open={!!folderEdit} onClose={() => setFolderEdit(null)} title="إعادة تسمية المجلد">
         {folderEdit && (
           <div className="flex flex-col gap-4">
@@ -276,4 +357,35 @@ export default function DataList() {
       </Sheet>
     </div>
   );
+}
+
+const HISTORY: Record<string, { label: string; cls: string }> = {
+  "dataset.submitted": { label: "رُفعت البيانات", cls: "bg-primary" },
+  "dataset.published": { label: "اعتُمدت ونُشرت", cls: "bg-good" },
+  "dataset.rejected": { label: "رُفضت", cls: "bg-bad" },
+  "dataset.edited": { label: "عُدّلت البيانات", cls: "bg-warn" },
+  "dataset.edit_accepted": { label: "اعتُمد التعديل", cls: "bg-good" },
+  "dataset.organized": { label: "نُقلت أو أعيدت تسميتها", cls: "bg-primary" },
+  "dataset.column_corrected": { label: "صُحّح تفسير عمود", cls: "bg-outline-strong" },
+};
+const OP_AR: Record<string, string> = { set_cell: "تعديل خلية", delete_rows: "حذف صفوف", add_column: "إضافة عمود", delete_column: "حذف عمود", rename_column: "إعادة تسمية عمود" };
+
+function describeHistory(h: { action: string; detail: Record<string, unknown> }): string {
+  const d = h.detail ?? {};
+  if (h.action === "dataset.edited" && Array.isArray(d.ops)) {
+    return (d.ops as { k: string; col?: string; to?: string; count?: number }[]).slice(0, 6).map((o) =>
+      `${OP_AR[o.k] ?? o.k}${o.col ? ` «${o.col}»` : ""}${o.to ? ` ← «${o.to}»` : ""}${o.count ? ` (${o.count})` : ""}`).join(" · ") + (d.was_published ? " — بعد الاعتماد" : "");
+  }
+  if (h.action === "dataset.organized") {
+    const f = (d.from ?? {}) as { name?: string; folder?: string }, t = (d.to ?? {}) as { name?: string; folder?: string };
+    const parts: string[] = [];
+    if (t.folder) parts.push(`المجلد: «${f.folder || "عام"}» ← «${t.folder}»`);
+    if (t.name) parts.push(`الاسم: «${f.name}» ← «${t.name}»`);
+    return parts.join(" · ");
+  }
+  if ((h.action === "dataset.published" || h.action === "dataset.edit_accepted") && d.self_approved) return "اعتماد ذاتي";
+  if (h.action === "dataset.rejected" && d.note) return String(d.note);
+  if (h.action === "dataset.column_corrected" && d.column) return `العمود «${String(d.column)}»`;
+  if (h.action === "dataset.submitted" && d.rows) return `${Number(d.rows).toLocaleString("en-US")} صف`;
+  return "";
 }

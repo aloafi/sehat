@@ -149,6 +149,8 @@ export type Visual = {
   share?: { column: string; value: string };
   /** Values removed from this chart only (x categories or group names); the data itself is untouched. */
   hide?: string[];
+  /** Annotations drawn on line/bar charts: average line, peak & low markers, target line. Unset = defaults. */
+  marks?: { avg?: boolean; extremes?: boolean; target?: boolean };
 };
 export type GaugeStyle = "dial" | "pointer" | "ring" | "linear";
 export type VizSpec = { headline: string; visuals: Visual[] };

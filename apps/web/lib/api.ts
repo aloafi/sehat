@@ -143,6 +143,7 @@ export const api = {
   // Cortex (AI chooses among deterministic candidates; never invents numbers)
   cortexCompose: (datasetId: string, questions: unknown[], columns: unknown[]) =>
     ai<{ headline?: string; sections?: import("./cortex/recommend").AiSection[]; notes?: string[] }>({ action: "compose", dataset_id: datasetId, questions, columns }, "cortex"),
+  datasetHistory: (id: string) => rpc<{ at: string; actor: string; action: string; detail: Record<string, unknown> }[]>("api_dataset_history", { p_id: id }),
   cortexConsult: (datasetId: string, brief: unknown) =>
     ai<unknown>({ action: "consult", dataset_id: datasetId, brief }, "cortex"),
   cortexOptimize: (dashboardId: string, widgets: unknown[]) =>

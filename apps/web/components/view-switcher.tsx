@@ -9,6 +9,7 @@ import type { DatasetFull, GaugeStyle, Visual, VisualType } from "@/lib/types";
 import { CHARTS, compatible, switchType } from "@/lib/cortex/charts";
 import { profileDataset } from "@/lib/cortex/profile";
 import { keyOf } from "@/lib/viz";
+import { markDefaults } from "./vizview";
 import { EyeOff } from "lucide-react";
 
 export const TYPE_ICON: Record<VisualType, LucideIcon> = {
@@ -93,6 +94,20 @@ export function ViewSwitcher({ v, ds, onChange, onDuplicate, onReset, changed }:
                   <button key={k} onClick={() => onChange({ ...v, gaugeStyle: k })} aria-pressed={(v.gaugeStyle ?? "dial") === k}
                     className={`rounded-xl border px-1 py-1.5 text-[0.68rem] ${(v.gaugeStyle ?? "dial") === k ? "border-primary bg-primary-container text-on-primary-container" : "border-outline"}`}>{l}</button>
                 ))}
+              </div>
+            </div>
+          )}
+          {(v.type === "line" || v.type === "area" || v.type === "bar" || v.type === "lollipop") && !v.group && (
+            <div className="mt-3 border-t border-outline pt-3">
+              <p className="mb-1.5 text-xs font-medium">تعليقات توضيحية على الرسم</p>
+              <div className="flex flex-wrap gap-1.5">
+                {([["avg", "خط المتوسط"], ...(v.type === "line" || v.type === "area" ? [["extremes", "الذروة والأدنى"]] : []), ...(v.target !== undefined ? [["target", "خط المستهدف"]] : [])] as [keyof NonNullable<Visual["marks"]>, string][]).map(([k, l]) => {
+                  const on = markDefaults(v)[k];
+                  return (
+                    <button key={k} onClick={() => onChange({ ...v, marks: { ...(v.marks ?? {}), [k]: !on } })} aria-pressed={on}
+                      className={`rounded-full border px-2.5 py-1 text-[0.7rem] ${on ? "border-primary bg-primary-container text-on-primary-container" : "border-outline"}`}>{on ? "✓ " : ""}{l}</button>
+                  );
+                })}
               </div>
             </div>
           )}

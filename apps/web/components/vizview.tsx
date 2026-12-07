@@ -120,6 +120,15 @@ export function visibleRows(v: Visual, rows: Row[], columns: DsColumn[]): Row[] 
   return rows.filter((r) => !cols.some((c) => hide.has(keyOf(r[c], isDate(c)))));
 }
 
+/** Default annotations: line charts show average and peak/low; any chart with a target shows it. */
+export function markDefaults(v: Visual, isLine = v.type === "line" || v.type === "area", n = 1) {
+  return {
+    avg: v.marks?.avg ?? (isLine && n === 1),
+    extremes: v.marks?.extremes ?? (isLine && n === 1),
+    target: v.marks?.target ?? true,
+  };
+}
+
 export function VisualChart({ v, rows: all, columns, onPick }: { v: Visual; rows: Row[]; columns: DsColumn[]; onPick?: (value: string) => void }) {
   const rows = useMemo(() => visibleRows(v, all, columns), [v, all, columns]);
   if (v.type === "progress") return <ProgressView v={v} rows={rows} />;
@@ -249,6 +258,28 @@ function BaseChart({ v, rows, columns, onPick }: { v: Visual; rows: Row[]; colum
           : undefined,
       };
     });
+    // ---- annotations (single series only, so they never mislead across groups) ----
+    const marks = markDefaults(v, isLine, n);
+    if (n === 1 && series[0] && (v.type === "line" || v.type === "area" || v.type === "bar" || v.type === "lollipop")) {
+      const vals = g.series[0].data.filter((x): x is number => x !== null);
+      const lines: object[] = [];
+      if (marks.avg && vals.length >= 3) {
+        const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+        lines.push({ yAxis: horizontal ? undefined : avg, xAxis: horizontal ? avg : undefined, lineStyle: { color: muted, type: "dotted", width: 1.2 }, label: { formatter: `المتوسط ${fmt(avg)}`, color: muted, fontSize: 10, position: horizontal ? "insideEndTop" : "insideStartTop" } });
+      }
+      if (marks.target && v.target !== undefined) {
+        lines.push({ yAxis: horizontal ? undefined : v.target, xAxis: horizontal ? v.target : undefined, lineStyle: { color: "#f59e0b", type: "dashed", width: 2 }, label: { formatter: `المستهدف ${fmt(v.target)}`, color: "#b45309", fontSize: 10, position: horizontal ? "insideEndBottom" : "insideEndTop" } });
+      }
+      const s0 = series[0] as Record<string, unknown>;
+      if (lines.length) s0.markLine = { silent: true, symbol: "none", data: lines };
+      if (marks.extremes && isLine && vals.length >= 4) {
+        const c = (s0.color as string) ?? PALETTE[0];
+        s0.markPoint = {
+          symbol: "pin", symbolSize: 40, label: { color: "#fff", fontSize: 9, formatter: (p: { value: number }) => fmt(p.value) },
+          data: [{ type: "max", name: "الذروة", itemStyle: { color: c } }, { type: "min", name: "الأدنى", itemStyle: { color: "#94a3b8" }, symbolRotate: 180, label: { offset: [0, 7], color: "#fff", fontSize: 9, formatter: (p: { value: number }) => fmt(p.value) } }],
+        };
+      }
+    }
     if (lolli) {
       (series as unknown[]).push({
         type: "scatter", data: g.series[0].data, symbolSize: 14, z: 3,

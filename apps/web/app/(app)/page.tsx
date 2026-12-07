@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LayoutGrid, Pencil } from "lucide-react";
+import { BrainCircuit, LayoutGrid, Pencil } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Dashboard, DashboardMeta } from "@/lib/types";
 import { fmtDateTime } from "@/lib/format";
@@ -56,6 +56,7 @@ export default function Home() {
               {all.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
             </select>
           )}
+          {(() => { const w = dash.layout.find((x) => x.kind === "chart"); return w && w.kind === "chart" ? <Link href={`/brief?id=${w.dataset_id}`} className="btn btn-primary"><BrainCircuit className="size-4" aria-hidden /> الإحاطة التنفيذية</Link> : null; })()}
           <Link href="/kpi" className="btn btn-outline"><LayoutGrid className="size-4" aria-hidden /> مؤشرات الأداء</Link>
           {studio && <Link href={`/studio/edit?id=${dash.id}`} className="btn btn-tonal"><Pencil className="size-4" aria-hidden /> تعديل اللوحة</Link>}
         </div>
