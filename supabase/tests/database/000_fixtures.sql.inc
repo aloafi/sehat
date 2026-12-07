@@ -34,6 +34,12 @@ insert into app.dataset_row(dataset_id, row_no, data) values
   ('00000000-0000-0000-0000-0000000000d1', 1, '{"x":1}'), ('00000000-0000-0000-0000-0000000000d2', 1, '{"x":1}');
 insert into app.dashboard(id, title, created_by, updated_by) values
   ('00000000-0000-0000-0000-0000000000b1', 'fixture board', '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a2');
+-- archived items (archive tables exist from migration 20261207102000)
+insert into app.dataset_all(id, name, created_by, status, columns, row_count, attested_aggregate, folder, archived_at)
+values ('00000000-0000-0000-0000-0000000000d4', 'fixture archived', '00000000-0000-0000-0000-0000000000a2', 'submitted',
+        '[{"name":"x","type":"number"}]', 1, true, 'fx', now());
+insert into app.dashboard_all(id, title, created_by, updated_by, archived_at) values
+  ('00000000-0000-0000-0000-0000000000b2', 'archived board', '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a2', now());
 insert into app.upload_batch(id, file_name, created_by, status) values
   ('00000000-0000-0000-0000-0000000000c1', 'fixture.xlsx', '00000000-0000-0000-0000-0000000000a2', 'submitted');
 

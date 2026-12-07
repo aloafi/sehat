@@ -3,8 +3,9 @@ begin;
 \ir 000_fixtures.sql.inc
 select plan(9);
 
-select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'api'), 42,
-  'الدوال الـ 42 في مخطط api');
+select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'api'),
+          (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'api\_%'),
+  'لكل دالة في api غلاف انتقالي في public');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'api' and not (p.prosecdef and 'search_path=""' = any(coalesce(p.proconfig, '{}')))), 0,
   'كل دوال api: SECURITY DEFINER وsearch_path فارغ');

@@ -55,6 +55,15 @@ insert into spec values
   ('api_publish_dashboard',     $$select public.api_publish_dashboard('00000000-0000-0000-0000-0000000000b1')$$,            '{approver,admin}'),
   ('api_set_home',              $$select public.api_set_home('00000000-0000-0000-0000-0000000000b1')$$,                     '{approver,admin}'),
   ('api_delete_dashboard',      $$select public.api_delete_dashboard('00000000-0000-0000-0000-0000000000b1')$$,             '{editor,admin}'),
+  ('api_archive_dataset',       $$select public.api_archive_dataset('00000000-0000-0000-0000-0000000000d1', 'x')$$,         '{editor,admin}'),
+  ('api_restore_dataset',       $$select public.api_restore_dataset('00000000-0000-0000-0000-0000000000d4')$$,              '{editor,admin}'),
+  ('api_restore_dashboard',     $$select public.api_restore_dashboard('00000000-0000-0000-0000-0000000000b2')$$,            '{editor,admin}'),
+  ('api_archive',               $$select public.api_archive()$$,                                                            '{editor,steward,approver,admin}'),
+  ('api_dataset_versions',      $$select public.api_dataset_versions('00000000-0000-0000-0000-0000000000d2')$$,             '{exec,editor,steward,approver,admin}'),
+  ('api_restore_dataset_version', $$select public.api_restore_dataset_version('00000000-0000-0000-0000-0000000000d1', 1)$$, '{editor,steward,admin}'),
+  -- dangerous: nobody without MFA (aal2), not even an admin
+  ('api_request_hard_delete',   $$select public.api_request_hard_delete('dataset', '00000000-0000-0000-0000-0000000000d4', 'سبب مكتوب كافٍ للحذف')$$, '{}'),
+  ('api_approve_hard_delete',   $$select public.api_approve_hard_delete('00000000-0000-0000-0000-0000000000f1')$$,          '{}'),
   -- service functions: only the edge functions (service_role) may call them; no signed-in user may
   ('svc_ai_gate',               $$select public.svc_ai_gate('00000000-0000-0000-0000-0000000000a1')$$,                      '{}'),
   ('svc_ai_key',                $$select public.svc_ai_key()$$,                                                             '{}'),
