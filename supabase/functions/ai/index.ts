@@ -164,7 +164,7 @@ function datasetProfile(ds: DS) {
 
 
 // ---------- deterministic aggregation (mirror of apps/web/lib/viz.ts) ----------
-type Visual2 = { type: string; title: string; x?: string; y?: string; group?: string; agg?: string; sort?: string; limit?: number; why?: string };
+type Visual2 = { type: string; title: string; x?: string; y?: string; group?: string; agg?: string; sort?: string; limit?: number; why?: string; hide?: string[] };
 const aggOfName = (c?: string) => (c && RATE_RE.test(c) ? "avg" : "sum");
 function red(vals: number[], agg: string, n: number): number | null {
   if (agg === "count") return n;
@@ -174,8 +174,12 @@ function red(vals: number[], agg: string, n: number): number | null {
   if (agg === "max") return Math.max(...vals);
   return vals.reduce((a, b) => a + b, 0);
 }
-function computeVisual(ds: DS, v: Visual2) {
-  const t = new Map(ds.columns.map((c) => [c.name, c.type]));
+function computeVisual(dsIn: DS, v: Visual2) {
+  const t = new Map(dsIn.columns.map((c) => [c.name, c.type]));
+  // values hidden from this chart are left out here too, so the AI only reads what is shown
+  const keyOf = (x: unknown, isDate: boolean) => (x === null || x === undefined || x === "" ? "—" : isDate ? String(x).slice(0, 7) : String(x));
+  const hide = new Set(v.hide ?? []);
+  const ds = hide.size ? { ...dsIn, rows: dsIn.rows.filter((r) => ![v.x, v.group].some((c) => c && hide.has(keyOf(r[c], t.get(c) === "date")))) } : dsIn;
   const agg = v.agg ?? aggOfName(v.y);
   if (v.type === "kpi") {
     const vals = v.y ? ds.rows.map((r) => num(r[v.y!])).filter((x): x is number => x !== null) : [];
@@ -192,8 +196,8 @@ function computeVisual(ds: DS, v: Visual2) {
   const xDate = t.get(v.x) === "date";
   const cells = new Map<string, Map<string, { vals: number[]; n: number }>>();
   for (const r of ds.rows) {
-    const k = r[v.x] == null ? "—" : xDate ? String(r[v.x]).slice(0, 7) : String(r[v.x]);
-    const g = v.group ? String(r[v.group] ?? "—") : "_";
+    const k = keyOf(r[v.x], xDate);
+    const g = v.group ? keyOf(r[v.group], t.get(v.group) === "date") : "_";
     const m = cells.get(k) ?? new Map(); const e = m.get(g) ?? { vals: [], n: 0 };
     e.n++; const y = v.y ? num(r[v.y]) : null; if (y !== null) e.vals.push(y); m.set(g, e); cells.set(k, m);
   }
@@ -207,7 +211,7 @@ function computeVisual(ds: DS, v: Visual2) {
 }
 function visualText(ds: DS, v: Visual2) {
   const c = computeVisual(ds, v) as Record<string, unknown>;
-  const L = [`الرسم: «${v.title}» (${v.type}) | المحور: ${v.x ?? "—"} | القيمة: ${v.y ?? "عدد الصفوف"} | التجميع: ${c.agg ?? v.agg ?? ""}${v.group ? ` | التقسيم: ${v.group}` : ""}`];
+  const L = [`${v.hide?.length ? `قيم مخفية من الرسم بطلب المستخدم (لا تذكرها): ${v.hide.join("، ")}\n` : ""}الرسم: «${v.title}» (${v.type}) | المحور: ${v.x ?? "—"} | القيمة: ${v.y ?? "عدد الصفوف"} | التجميع: ${c.agg ?? v.agg ?? ""}${v.group ? ` | التقسيم: ${v.group}` : ""}`];
   if (c.kind === "kpi") L.push(`القيمة المعروضة: ${f(c.value as number, 2)}`);
   if (c.kind === "scatter") L.push(`عدد النقاط ${c.n} | معامل الارتباط ${f(c.correlation as number, 2)}`);
   if (c.kind === "grouped") {

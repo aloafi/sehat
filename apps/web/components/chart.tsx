@@ -23,13 +23,18 @@ export function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#000";
 }
 
-export function EChart({ option, height = 280, ariaLabel }: { option: EChartsCoreOption; height?: number; ariaLabel: string }) {
+export type ChartClick = { name: string; seriesName?: string; dataIndex: number; componentType: string; seriesType?: string };
+
+export function EChart({ option, height = 280, ariaLabel, onPick }: { option: EChartsCoreOption; height?: number; ariaLabel: string; onPick?: (p: ChartClick) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
 
   useEffect(() => {
     if (!ref.current) return;
     inst.current = echarts.init(ref.current, undefined, { renderer: "svg" });
+    inst.current.on("click", (p) => pickRef.current?.(p as unknown as ChartClick));
     const ro = new ResizeObserver(() => inst.current?.resize());
     ro.observe(ref.current);
     return () => {

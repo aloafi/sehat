@@ -8,6 +8,8 @@ import {
 import type { DatasetFull, GaugeStyle, Visual, VisualType } from "@/lib/types";
 import { CHARTS, compatible, switchType } from "@/lib/cortex/charts";
 import { profileDataset } from "@/lib/cortex/profile";
+import { keyOf } from "@/lib/viz";
+import { EyeOff } from "lucide-react";
 
 export const TYPE_ICON: Record<VisualType, LucideIcon> = {
   kpi: Hash, gauge: Gauge, bullet: Target, progress: SlidersHorizontal, line: ChartLine, area: ChartArea, bar: ChartBar,
@@ -40,6 +42,23 @@ export function ViewSwitcher({ v, ds, onChange, onDuplicate, onReset, changed }:
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
+
+  // values that can be hidden: the categories on the axis and the series names
+  const values = useMemo(() => {
+    if (!open) return [] as { col: string; vals: string[] }[];
+    return [v.x, v.group].filter(Boolean).map((c) => {
+      const isDate = ds.columns.find((x) => x.name === c)?.type === "date";
+      const counts = new Map<string, number>();
+      for (const r of ds.rows) { const k = keyOf(r[c!], isDate); counts.set(k, (counts.get(k) ?? 0) + 1); }
+      return { col: c!, vals: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k]) => k) };
+    }).filter((g) => g.vals.length > 1);
+  }, [open, v.x, v.group, ds]);
+  const hidden = new Set(v.hide ?? []);
+  const toggle = (val: string) => {
+    const n = new Set(hidden);
+    if (n.has(val)) n.delete(val); else n.add(val);
+    onChange({ ...v, hide: n.size ? [...n] : undefined });
+  };
 
   const Icon = TYPE_ICON[v.type] ?? Shapes;
   return (
@@ -75,6 +94,25 @@ export function ViewSwitcher({ v, ds, onChange, onDuplicate, onReset, changed }:
                     className={`rounded-xl border px-1 py-1.5 text-[0.68rem] ${(v.gaugeStyle ?? "dial") === k ? "border-primary bg-primary-container text-on-primary-container" : "border-outline"}`}>{l}</button>
                 ))}
               </div>
+            </div>
+          )}
+          {values.length > 0 && (
+            <div className="mt-3 border-t border-outline pt-3">
+              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium"><EyeOff className="size-3.5" aria-hidden /> إخفاء قيم من هذا الرسم <span className="font-normal text-muted">(البيانات نفسها لا تتغير)</span></p>
+              {values.map((g) => (
+                <div key={g.col} className="mb-2">
+                  {values.length > 1 && <p className="mb-1 text-[0.68rem] text-muted">{g.col}</p>}
+                  <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
+                    {g.vals.map((val) => (
+                      <button key={val} onClick={() => toggle(val)} aria-pressed={hidden.has(val)}
+                        className={`rounded-full border px-2 py-0.5 text-[0.7rem] ${hidden.has(val) ? "border-bad/40 bg-bad-bg text-bad line-through" : "border-outline hover:border-primary"}`}>
+                        {val}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {hidden.size > 0 && <button className="text-xs text-primary underline" onClick={() => onChange({ ...v, hide: undefined })}>إظهار الكل</button>}
             </div>
           )}
           {(onDuplicate || (changed && onReset)) && (

@@ -147,6 +147,8 @@ export type Visual = {
   gaugeStyle?: GaugeStyle;
   /** KPI as a share of records: % of rows where `column` equals `value` (e.g. نسبة «Active»). */
   share?: { column: string; value: string };
+  /** Values removed from this chart only (x categories or group names); the data itself is untouched. */
+  hide?: string[];
 };
 export type GaugeStyle = "dial" | "pointer" | "ring" | "linear";
 export type VizSpec = { headline: string; visuals: Visual[] };

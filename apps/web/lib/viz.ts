@@ -26,7 +26,7 @@ function reduce(vals: number[], agg: Agg, count: number): number | null {
   }
 }
 
-const keyOf = (v: unknown, isDate: boolean) => {
+export const keyOf = (v: unknown, isDate: boolean) => {
   if (v === null || v === undefined || v === "") return "—";
   const s = String(v);
   return isDate ? s.slice(0, 7) : s;

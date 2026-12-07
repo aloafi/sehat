@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from "react";
 import type { DsColumn, Visual, VizSpec } from "@/lib/types";
-import { aggregateBy, aggregateOne, defaultAgg, scatterPoints, shareOf } from "@/lib/viz";
+import { aggregateBy, aggregateOne, defaultAgg, scatterPoints, shareOf, keyOf } from "@/lib/viz";
 import { zoneOf } from "@/lib/cortex/color";
 import { fmtCompact, fmtNumber } from "@/lib/format";
-import { EChart, PALETTE, alpha, areaGrad, baseTextStyle, colorFor, grad, look, tipRows } from "./chart";
+import { EChart, PALETTE, alpha, type ChartClick, areaGrad, baseTextStyle, colorFor, grad, look, tipRows } from "./chart";
 import { monthShort } from "@/lib/format";
 import { ExtraChart, LinearGauge, ProgressView, zoneColor } from "./charts-extra";
 
@@ -111,14 +111,24 @@ export function VizView({ spec, rows, columns }: { spec: VizSpec; rows: Row[]; c
   );
 }
 
-export function VisualChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
+/** Rows without the values someone chose to hide from this chart (x categories or group names). */
+export function visibleRows(v: Visual, rows: Row[], columns: DsColumn[]): Row[] {
+  if (!v.hide?.length) return rows;
+  const hide = new Set(v.hide);
+  const isDate = (c?: string) => columns.find((x) => x.name === c)?.type === "date";
+  const cols = [v.x, v.group].filter(Boolean) as string[];
+  return rows.filter((r) => !cols.some((c) => hide.has(keyOf(r[c], isDate(c)))));
+}
+
+export function VisualChart({ v, rows: all, columns, onPick }: { v: Visual; rows: Row[]; columns: DsColumn[]; onPick?: (value: string) => void }) {
+  const rows = useMemo(() => visibleRows(v, all, columns), [v, all, columns]);
   if (v.type === "progress") return <ProgressView v={v} rows={rows} />;
   if (v.type === "gauge" && v.gaugeStyle === "linear") return <LinearGauge v={v} rows={rows} />;
   if (["gauge", "bullet", "histogram", "box", "treemap"].includes(v.type)) return <ExtraChart v={v} rows={rows} columns={columns} />;
-  return <BaseChart v={v} rows={rows} columns={columns} />;
+  return <BaseChart v={v} rows={rows} columns={columns} onPick={onPick} />;
 }
 
-function BaseChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsColumn[] }) {
+function BaseChart({ v, rows, columns, onPick }: { v: Visual; rows: Row[]; columns: DsColumn[]; onPick?: (value: string) => void }) {
   const { option, height } = useMemo(() => {
     const L = look();
     const { muted, ink } = L;
@@ -264,7 +274,16 @@ function BaseChart({ v, rows, columns }: { v: Visual; rows: Row[]; columns: DsCo
       },
     };
   }, [v, rows, columns]);
-  return <EChart option={option} height={height} ariaLabel={v.title} />;
+  // click on a bar / slice / cell → the underlying value (raw key, not the display label)
+  const keys = useMemo(() => (v.type === "scatter" || !v.x ? null : aggregateBy(rows, v, columns)), [v, rows, columns]);
+  const pick = onPick && keys ? (p: ChartClick) => {
+    if (p.componentType !== "series") return;
+    if (p.seriesType === "pie") return onPick(p.name);
+    if (v.type === "heatmap") return;
+    const k = keys.categories[p.dataIndex];
+    if (k !== undefined) onPick(k);
+  } : undefined;
+  return <EChart option={option} height={height} ariaLabel={v.title} onPick={pick} />;
 }
 
 export function DataTable({ rows, columns }: { rows: Row[]; columns: DsColumn[] }) {

@@ -61,6 +61,12 @@ export function WidgetCard({
   onDuplicate?: (v: Visual) => void;
 }) {
   const [temp, setTemp] = useState<Visual | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const hideValue = (val: string) => {
+    const n = { ...v, hide: [...new Set([...(v.hide ?? []), val])] };
+    if (onRetype) onRetype(n); else setTemp(n);
+    setPicked(null);
+  };
   const v = temp ?? widget.visual;
   const isKpi = v.type === "kpi";
   return (
@@ -84,6 +90,17 @@ export function WidgetCard({
         )}
       </header>
       {temp && !onRetype && <p className="mt-1 text-[0.7rem] text-primary">عرض مؤقت لكِ فقط — اللوحة المنشورة لم تتغير</p>}
+      {v.hide && v.hide.length > 0 && (
+        <div className="mt-1 flex flex-wrap items-center gap-1 text-[0.7rem] text-muted">
+          <span>مخفي من الرسم:</span>
+          {v.hide.map((h) => (
+            <button key={h} className="chip bg-surface-2 text-muted hover:text-ink" title="إظهار"
+              onClick={() => { const n = { ...v, hide: v.hide!.filter((x) => x !== h) }; if (!n.hide.length) delete (n as { hide?: string[] }).hide; if (onRetype) onRetype(n); else setTemp(n); }}>
+              {h} ×
+            </button>
+          ))}
+        </div>
+      )}
       <div className={`${isKpi ? "mt-3" : "mt-3 min-h-[220px]"} flex-1`}>
         {!ds ? (
           <Skeleton className={isKpi ? "h-10 w-32" : "h-[260px]"} />
@@ -98,7 +115,17 @@ export function WidgetCard({
         ) : v.type === "table" ? (
           <DataTable rows={ds.rows} columns={ds.columns} />
         ) : (
-          <VisualChart v={v} rows={ds.rows} columns={ds.columns} />
+          <>
+            <VisualChart v={v} rows={ds.rows} columns={ds.columns} onPick={setPicked} />
+            {picked !== null && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-sm" role="status">
+                <span>«<b>{picked}</b>»</span>
+                <span className="flex-1" />
+                <button className="btn btn-danger min-h-8 px-3 text-xs" onClick={() => hideValue(picked)}>إخفاء من الرسم</button>
+                <button className="btn btn-outline min-h-8 px-3 text-xs" onClick={() => setPicked(null)}>إلغاء</button>
+              </div>
+            )}
+          </>
         )}
       </div>
       {interactive && ds && !("error" in ds) && !isKpi && <InsightAndChat dashboardId={dashboardId} widgetId={widget.id} title={v.title} />}
