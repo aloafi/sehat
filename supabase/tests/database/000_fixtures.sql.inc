@@ -1,5 +1,6 @@
 -- Shared fixtures for the pgTAP suites (included by each test file; everything is rolled back at the end).
 -- One active user per role, one pending user with no role, and a few objects to act on.
+create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 insert into app.setting(key, value) values ('admin_email', 'nobody@invalid.test')
