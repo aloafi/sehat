@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   BookOpen,
+  BrainCircuit,
   ClipboardCheck,
   Database,
   Home,
@@ -31,6 +32,7 @@ type NavItem = { href: string; label: string; short: string; icon: LucideIcon; a
 // Four everyday destinations; governance pages live under «الإدارة».
 const NAV: NavItem[] = [
   { href: "/", label: "الرئيسية", short: "الرئيسية", icon: Home, allowed: can.home, group: "main" },
+  { href: "/brief", label: "الإحاطة التنفيذية", short: "الإحاطة", icon: BrainCircuit, allowed: can.datasets, group: "main" },
   { href: "/studio", label: "اللوحات", short: "اللوحات", icon: PanelsTopLeft, allowed: can.studio, group: "main" },
   { href: "/data", label: "البيانات", short: "البيانات", icon: Database, allowed: can.datasets, group: "main", also: ["/upload", "/explorer"] },
   { href: "/assistant", label: "المساعد الذكي", short: "المساعد", icon: Sparkles, allowed: can.viewData, group: "main" },

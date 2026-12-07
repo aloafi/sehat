@@ -3,11 +3,11 @@
 import { useEffect, useRef } from "react";
 import * as echarts from "echarts/core";
 import { BarChart, BoxplotChart, GaugeChart, HeatmapChart, LineChart, PieChart, ScatterChart, TreemapChart } from "echarts/charts";
-import { GraphicComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
+import { GraphicComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, MarkPointComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
 import type { EChartsCoreOption } from "echarts/core";
 
-echarts.use([LineChart, BarChart, PieChart, ScatterChart, HeatmapChart, GaugeChart, BoxplotChart, TreemapChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, MarkAreaComponent, GraphicComponent, VisualMapComponent, SVGRenderer]);
+echarts.use([LineChart, BarChart, PieChart, ScatterChart, HeatmapChart, GaugeChart, BoxplotChart, TreemapChart, GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, MarkPointComponent, MarkAreaComponent, GraphicComponent, VisualMapComponent, SVGRenderer]);
 
 /** Modern, calm palette: clearly distinct hues of similar weight; red/green kept for status meaning. */
 export const PALETTE = ["#3b6cf6", "#14b8a6", "#f59e0b", "#a855f7", "#ec4899", "#0ea5e9", "#f97316", "#64748b", "#84cc16", "#6366f1", "#06b6d4", "#e879f9"];

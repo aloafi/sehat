@@ -3,7 +3,8 @@ import { DatasetOptions } from "@/components/dataset-options";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Brain, Columns3, PencilLine, Plus, Table2, Trash2, Wand2, X } from "lucide-react";
+import Link from "next/link";
+import { Brain, BrainCircuit, Columns3, PencilLine, Plus, Table2, Trash2, Wand2, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { DatasetFull, DatasetMeta, DsColumn } from "@/lib/types";
 import { profileDataset } from "@/lib/cortex/profile";
@@ -102,6 +103,7 @@ function Explorer() {
               </select>
             )}
             {ds && canEdit && <button className={`btn ${editing ? "btn-tonal" : "btn-outline"}`} onClick={() => { setEditing((x) => !x); setPicked(new Set()); }}><PencilLine className="size-4" aria-hidden /> {editing ? "إنهاء التعديل" : "تعديل البيانات"}</button>}
+            {ds && <Link className="btn btn-tonal" href={`/brief?id=${ds.id}`}><BrainCircuit className="size-4" aria-hidden /> إحاطة تنفيذية</Link>}
             {ds && canBuild && <button className="btn btn-primary" onClick={() => setBuild(true)}><Wand2 className="size-4" aria-hidden /> ابنِ لوحة تلقائياً</button>}
           </>
         }
