@@ -61,6 +61,8 @@ insert into spec values
   ('api_archive',               $$select public.api_archive()$$,                                                            '{editor,steward,approver,admin}'),
   ('api_dataset_versions',      $$select public.api_dataset_versions('00000000-0000-0000-0000-0000000000d2')$$,             '{exec,editor,steward,approver,admin}'),
   ('api_restore_dataset_version', $$select public.api_restore_dataset_version('00000000-0000-0000-0000-0000000000d1', 1)$$, '{editor,steward,admin}'),
+  ('api_propose_disclosure_class', $$select public.api_propose_disclosure_class('00000000-0000-0000-0000-0000000000d2', 'operational', 'مؤشرات تشغيلية')$$, '{steward,admin}'),
+  ('api_approve_disclosure_class',  $$select public.api_approve_disclosure_class('00000000-0000-0000-0000-0000000000d2')$$, '{approver}'),
   -- dangerous: nobody without MFA (aal2), not even an admin
   ('api_request_hard_delete',   $$select public.api_request_hard_delete('dataset', '00000000-0000-0000-0000-0000000000d4', 'سبب مكتوب كافٍ للحذف')$$, '{}'),
   ('api_approve_hard_delete',   $$select public.api_approve_hard_delete('00000000-0000-0000-0000-0000000000f1')$$,          '{}'),
