@@ -2,6 +2,7 @@
 // The model only CHOOSES among ids it is given or rewrites computed findings; it never sees raw rows and never produces numbers.
 // Every answer is validated again in the browser before anything is applied.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -18,11 +19,12 @@ const cors = (o: string | null) => ({
 class E extends Error { constructor(public status: number, public code: string, m: string) { super(m); } }
 
 // Model calls go through ai-gateway (DEC-05); this function never holds the key.
-let CURRENT_USER = "";
+// The caller's id travels with each request (no shared module state between concurrent requests).
+const reqUser = new AsyncLocalStorage<{ id: string }>();
 async function tool(system: string, user: string, name: string, schema: Record<string, unknown>, maxTokens = 2000) {
   const r = await fetch(`${SB_URL}/functions/v1/ai-gateway`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${SB_SERVICE}`, "content-type": "application/json", "x-sehat-user": CURRENT_USER, "x-sehat-source": "cortex" },
+    headers: { Authorization: `Bearer ${SB_SERVICE}`, "content-type": "application/json", "x-sehat-user": reqUser.getStore()?.id ?? "", "x-sehat-source": "cortex" },
     body: JSON.stringify({ request: { max_tokens: maxTokens, system, messages: [{ role: "user", content: `${user}\n\nأجب باستدعاء الأداة ${name} فقط، دون نص.` }], tools: [{ name, description: name, input_schema: schema }], tool_choice: { type: "auto" } } }),
   });
   const j = await r.json().catch(() => ({}));
@@ -34,7 +36,9 @@ async function tool(system: string, user: string, name: string, schema: Record<s
 
 const clip = (s: unknown, n: number) => String(s ?? "").slice(0, n);
 
-Deno.serve(async (req) => {
+Deno.serve((req) => reqUser.run({ id: "" }, () => handle(req)));
+
+async function handle(req: Request): Promise<Response> {
   const h = cors(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: h });
   const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...h, "content-type": "application/json" } });
@@ -47,7 +51,7 @@ Deno.serve(async (req) => {
     const svc = createClient(SB_URL, SB_SERVICE, { auth: { persistSession: false } });
     const { data: gate } = await svc.rpc("svc_ai_gate", { p_user: u.user.id });
     if (!gate?.active) throw new E(403, "forbidden", "الحساب غير مفعّل");
-    CURRENT_USER = u.user.id;
+    const store = reqUser.getStore(); if (store) store.id = u.user.id;
     if ((gate.used_today ?? 0) >= DAILY_LIMIT) throw new E(429, "quota", "بلغتِ الحد اليومي");
     const body = await req.json().catch(() => ({}));
 
@@ -174,4 +178,4 @@ order يجب أن يحتوي كل معرّفات الرسوم (kind=chart) مر�
     console.error(e);
     return json({ error: "internal", message: "حدث خطأ غير متوقع" }, 500);
   }
-});
+}
