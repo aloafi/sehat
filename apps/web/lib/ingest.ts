@@ -17,11 +17,8 @@ const HEADER_ALIASES: Record<string, Column> = {
   value: "value", "القيمة": "value",
 };
 
-export const PII_HEADER =
-  /(patient|mrn|medical.?record|national.?id|\bnid\b|iqama|passport|phone|mobile|e-?mail|dob|birth|address|first.?name|last.?name|full.?name|family.?name|person.?name|^name$|هوية|إقامة|اقامة|جواز|جوال|هاتف|ميلاد|بريد|عنوان|اسم المريض|المريض|الاسم الكامل|اسم العائلة|الاسم الأول|^الاسم$|^اسم$|ملف طبي|رقم الملف)/i;
-const NATIONAL_ID = /(^|\D)[12]\d{9}(\D|$)/;
-const PHONE = /(^|\D)(\+?966|0)5\d{8}(\D|$)/;
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+export { PII_HEADER } from "./privacy/scan";
+import { PII_HEADER, scanText } from "./privacy/scan";
 
 export type ScanResult = {
   findings: string[];
@@ -91,9 +88,7 @@ export function scan(parsed: Parsed): ScanResult {
   for (const r of parsed.rows) {
     for (const cell of r) {
       if (typeof cell !== "string") continue;
-      if (NATIONAL_ID.test(cell)) findings.add("قيم تطابق نمط رقم الهوية/الإقامة");
-      if (PHONE.test(cell)) findings.add("قيم تطابق نمط رقم الجوال");
-      if (EMAIL.test(cell)) findings.add("قيم تطابق نمط البريد الإلكتروني");
+      for (const f of scanText(cell)) findings.add(f);
     }
     if (findings.size >= 6) break;
   }
@@ -250,9 +245,7 @@ export function scanDataset(columns: string[], rows: Record<string, unknown>[]):
       if (raw === null || raw === undefined) continue;
       const v = String(raw);
       if (typeof raw === "number" && /^(966)?5\d{8}$/.test(v)) f.add("قيم تطابق نمط رقم الجوال");
-      if (NATIONAL_ID.test(v)) f.add("قيم تطابق نمط رقم الهوية/الإقامة");
-      if (PHONE.test(v)) f.add("قيم تطابق نمط رقم الجوال");
-      if (EMAIL.test(v)) f.add("قيم تطابق نمط البريد الإلكتروني");
+      for (const hit of scanText(v)) f.add(hit);
     }
     if (f.size >= 6) break;
   }

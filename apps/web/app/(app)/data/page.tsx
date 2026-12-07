@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { BrainCircuit, ChevronDown, ChevronLeft, Database, FileSpreadsheet, Folder, FolderInput, FolderPlus, GripVertical, History, Pencil, Plus, Search, Table2, Trash2, Undo2, Wand2 } from "lucide-react";
+import { Archive, ArchiveRestore, BrainCircuit, ChevronDown, ChevronLeft, Database, FileSpreadsheet, Folder, FolderInput, FolderPlus, GripVertical, History, Pencil, Plus, Search, Table2, Undo2, Wand2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { DatasetMeta } from "@/lib/types";
 import { fmtDateTime } from "@/lib/format";
 import { Alert, Empty, PageHeader, Sheet, Skeleton } from "@/components/ui";
 import { useAuth } from "@/components/auth";
 import { can } from "@/lib/roles";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { qk } from "@/components/query";
 
 const statusMeta: Record<DatasetMeta["status"], { label: string; cls: string }> = {
   submitted: { label: "بانتظار الاعتماد", cls: "bg-warn-bg text-warn" },
@@ -19,8 +21,11 @@ const typeName: Record<string, string> = { number: "رقم", date: "تاريخ",
 
 export default function DataList() {
   const { me } = useAuth();
-  const [list, setList] = useState<DatasetMeta[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const datasets = useQuery({ queryKey: qk.datasets, queryFn: () => api.datasets() });
+  const list = datasets.data ?? null;
+  const setList = (f: (l: DatasetMeta[] | null) => DatasetMeta[] | null) => qc.setQueryData<DatasetMeta[]>(qk.datasets, (old) => f(old ?? null) ?? undefined);
+  const [error, setError] = useState<string | null>(datasets.error ? (datasets.error as Error).message : null);
   const [ok, setOk] = useState<string | null>(null);
   const [review, setReview] = useState<{ d: DatasetMeta; decision: "approve" | "reject" } | null>(null);
   const [note, setNote] = useState("");
@@ -35,6 +40,8 @@ export default function DataList() {
   const [extra, setExtra] = useState<string[]>([]);
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ id: string; from: string; name: string } | null>(null);
+  const [archive, setArchive] = useState<Awaited<ReturnType<typeof api.archive>> | null>(null);
+  const [versions, setVersions] = useState<Awaited<ReturnType<typeof api.datasetVersions>> | null>(null);
   const [hist, setHist] = useState<{ d: DatasetMeta; items: Awaited<ReturnType<typeof api.datasetHistory>> | null } | null>(null);
   const canOrganize = !!me && me.roles.some((r) => ["report_editor", "data_steward", "platform_admin"].includes(r));
 
@@ -63,7 +70,23 @@ export default function DataList() {
       if (!quiet) { setUndo({ id, from, name: d.name }); setOk(`نُقل «${d.name}» إلى «${folder}».`); }
     } catch (e) { setError((e as Error).message); load(); }
   }
+  async function openArchive() {
+    try { setArchive(await api.archive()); } catch (e) { setError((e as Error).message); }
+  }
+  async function restore(kind: "dataset" | "dashboard", id: string, name: string) {
+    setBusy(true);
+    try {
+      await (kind === "dataset" ? api.restoreDataset(id) : api.restoreDashboard(id));
+      setOk(`استُرجعت «${name}».`); setArchive(await api.archive()); load();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  async function restoreVersion(d: DatasetMeta, v: number) {
+    setBusy(true);
+    try { const r = await api.restoreDatasetVersion(d.id, v); setOk(`فُعّل الإصدار ${v} من «${d.name}» كإصدار جديد (${r.version}). كل الإصدارات السابقة محفوظة.`); setVersions(await api.datasetVersions(d.id)); load(); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
   async function openHistory(d: DatasetMeta) {
+    setVersions(null); api.datasetVersions(d.id).then(setVersions).catch(() => setVersions([]));
     setHist({ d, items: null });
     try { setHist({ d, items: await api.datasetHistory(d.id) }); } catch (e) { setError((e as Error).message); setHist(null); }
   }
@@ -95,7 +118,7 @@ export default function DataList() {
   async function removeDataset() {
     if (!move) return;
     setBusy(true);
-    try { await api.deleteDataset(move.d.id); setOk(`حُذفت «${move.d.name}».`); setMove(null); setDelAsk(false); load(); }
+    try { await api.deleteDataset(move.d.id); setOk(`أُرشفت «${move.d.name}». تجدينها في «الأرشيف» ويمكن استرجاعها.`); setMove(null); setDelAsk(false); load(); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function saveFolder() {
@@ -109,10 +132,7 @@ export default function DataList() {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
-  const load = useCallback(() => {
-    api.datasets().then(setList).catch((e) => setError(e.message));
-  }, []);
-  useEffect(load, [load]);
+  const load = useCallback(() => { qc.invalidateQueries({ queryKey: qk.datasets }); }, [qc]);
 
   async function decide() {
     if (!review) return;
@@ -147,7 +167,7 @@ export default function DataList() {
           ))}
         </ol>
       )}
-      {error && <div className="mb-4"><Alert kind="error" onClose={() => setError(null)}>{error}</Alert></div>}
+      {(error ?? (datasets.error as Error | null)?.message) && <div className="mb-4"><Alert kind="error" onClose={() => setError(null)}>{error ?? (datasets.error as Error).message}</Alert></div>}
       {ok && (
         <div className="sticky top-2 z-20 mb-4">
           <Alert kind="success" onClose={() => { setOk(null); setUndo(null); }}>
@@ -166,6 +186,7 @@ export default function DataList() {
           <span className="text-xs text-muted"><span className="num">{folders.length}</span> مجلد · <span className="num">{list.length}</span> جدول</span>
           <span className="flex-1" />
           {canOrganize && <button className="btn btn-outline min-h-10 px-3 text-sm" onClick={() => setNewFolder("")}><FolderPlus className="size-4" aria-hidden /> مجلد جديد</button>}
+          <button className="btn btn-outline min-h-10 px-3 text-sm" onClick={openArchive}><Archive className="size-4" aria-hidden /> الأرشيف</button>
           {canOrganize && <span className="hidden text-xs text-muted lg:inline">اسحبي أي جدول وأفلتيه على مجلد لنقله</span>}
         </div>
       )}
@@ -274,13 +295,13 @@ export default function DataList() {
             {move.d.can_delete && (
               <div className="rounded-2xl border border-bad/40 p-3">
                 {!delAsk ? (
-                  <button className="btn btn-danger w-full" onClick={() => setDelAsk(true)}><Trash2 className="size-4" aria-hidden /> حذف مجموعة البيانات</button>
+                  <button className="btn btn-danger w-full" onClick={() => setDelAsk(true)}><Archive className="size-4" aria-hidden /> أرشفة مجموعة البيانات</button>
                 ) : (
                   <div className="flex flex-col gap-2 text-sm">
-                    <p>حذف «{move.d.name}» نهائياً مع كل صفوفها؟ الرسوم التي تعتمد عليها في اللوحات ستتوقف عن العرض.</p>
+                    <p>أرشفة «{move.d.name}»؟ تختفي من القوائم واللوحات، وتبقى محفوظة كاملة في «الأرشيف» ويمكن استرجاعها.</p>
                     <div className="flex gap-2">
                       <button className="btn btn-outline flex-1" onClick={() => setDelAsk(false)} disabled={busy}>تراجع</button>
-                      <button className="btn btn-danger flex-1" onClick={removeDataset} disabled={busy}>{busy ? "جارٍ…" : "نعم، احذفيها"}</button>
+                      <button className="btn btn-danger flex-1" onClick={removeDataset} disabled={busy}>{busy ? "جارٍ…" : "أرشفة"}</button>
                     </div>
                   </div>
                 )}
@@ -305,6 +326,21 @@ export default function DataList() {
         )}
       </Sheet>
 
+      <Sheet open={!!archive} onClose={() => setArchive(null)} title="الأرشيف">
+        {archive && (archive.datasets.length + archive.dashboards.length === 0 ? <p className="text-sm text-muted">الأرشيف فارغ.</p> : (
+          <ul className="grid gap-2">
+            {[...archive.datasets.map((d) => ({ kind: "dataset" as const, id: d.id, name: d.name, at: d.archived_at, by: d.archived_by, can: d.can_restore })),
+              ...archive.dashboards.map((d) => ({ kind: "dashboard" as const, id: d.id, name: d.title, at: d.archived_at, by: d.archived_by, can: d.can_restore }))].map((x) => (
+              <li key={x.id} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.name}</span><span className="text-xs text-muted">{x.kind === "dataset" ? "مجموعة بيانات" : "لوحة"} · {x.by ?? "—"} · {fmtDateTime(x.at)}</span></span>
+                {x.can && <button className="btn btn-outline min-h-8 px-2 text-xs" disabled={busy} onClick={() => restore(x.kind, x.id, x.name)}><ArchiveRestore className="size-3.5" aria-hidden /> استرجاع</button>}
+              </li>
+            ))}
+          </ul>
+        ))}
+        <p className="mt-3 text-[11px] text-muted">لا شيء يُحذف نهائياً من هنا. الحذف الفعلي عملية منفصلة تحتاج مسؤولَين وتحققاً بالعامل الثاني.</p>
+      </Sheet>
+
       <Sheet open={!!hist} onClose={() => setHist(null)} title={`سجل «${hist?.d.name ?? ""}»`}>
         {hist && (hist.items === null ? <div className="grid gap-2">{[0, 1, 2].map((k) => <Skeleton key={k} className="h-14" />)}</div> : hist.items.length === 0 ? <p className="text-sm text-muted">لا توجد أحداث مسجلة.</p> : (
           <ol className="relative ms-2 border-s-2 border-outline ps-5">
@@ -321,6 +357,22 @@ export default function DataList() {
             })}
           </ol>
         ))}
+        {hist && versions && versions.length > 0 && (
+          <div className="mt-5 border-t border-outline pt-4">
+            <p className="mb-2 text-sm font-semibold">الإصدارات</p>
+            <ul className="grid gap-1.5">
+              {versions.map((v) => (
+                <li key={v.version} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-xs">
+                  <span className="num font-bold">v{v.version}</span>
+                  <span className="text-muted"><span className="num">{v.rows}</span> صف · <span className="num">{v.columns}</span> عمود · {fmtDateTime(v.at)}</span>
+                  <span className="flex-1" />
+                  {v.current ? <span className="chip bg-good-bg text-good">الحالي</span>
+                    : canOrganize && <button className="btn btn-outline min-h-8 px-2 text-xs" disabled={busy} onClick={() => restoreVersion(hist.d, v.version)}><ArchiveRestore className="size-3.5" aria-hidden /> تفعيل</button>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p className="mt-4 text-[11px] text-muted">من سجل التدقيق المتسلسل؛ لا يمكن تعديله أو حذفه.</p>
       </Sheet>
 

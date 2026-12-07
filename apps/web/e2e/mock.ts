@@ -62,7 +62,13 @@ export async function mockBackend(page: Page, opts: MockOptions = {}) {
     api_conversation: { id: "c1", title: "ما أهم المؤشرات؟", scope: { type: "kpi", org: null, period: null }, messages: [{ role: "user", content: "ما أهم المؤشرات؟" }, { role: "assistant", content: "**الخلاصة:** الطلب مستقر." }] },
     api_users: opts.users ?? [], api_activate_user: opts.users ?? [], api_synthetic_summary: { kpi_values: 0, datasets: 1 },
     api_submit_dataset: { status: "submitted", quarantined: false, id: "d9", columns: cols },
-    api_widget_conversation: null, api_dataset_history: [],
+    api_widget_conversation: null,
+    api_dataset_history: [{ at: "2026-12-07T08:00:00Z", actor: "editor@example.test", action: "dataset.edited", detail: { ops: [{ k: "delete_rows", count: 2 }], was_published: true } }],
+    api_dataset_versions: [
+      { version: 2, rows: rows.length - 2, columns: cols.length, ops: [{ k: "delete_rows", count: 2 }], restored_from: null, at: "2026-12-07T08:00:00Z", by: "editor@example.test", current: true },
+      { version: 1, rows: rows.length, columns: cols.length, ops: null, restored_from: null, at: "2026-12-06T12:00:00Z", by: "النظام", current: false },
+    ],
+    api_archive: { datasets: [{ id: "d7", name: "مجموعة مؤرشفة (اصطناعية)", folder: "الطوارئ", rows: 12, archived_at: "2026-12-07T09:00:00Z", archived_by: "editor@example.test", reason: null, can_restore: true }], dashboards: [] },
   };
 
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
