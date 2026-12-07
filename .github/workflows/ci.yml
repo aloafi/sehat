@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, "phase/**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: web (typecheck · lint · unit · build · bundle scan · e2e)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      # The e2e suite answers every backend call itself (e2e/mock.ts); the build points at that mock host.
+      NEXT_PUBLIC_SUPABASE_URL: https://e2e-mock.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: e2e-publishable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: No secrets in the browser bundle
+        run: npm run check:bundle
+      - run: npx playwright install --with-deps chromium
+      - name: Regression flows (light + dark)
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  db:
+    name: db (migrations replay · pgTAP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start a local database and apply every migration
+        run: supabase db start
+      - name: pgTAP (authorization matrix + behaviour)
+        run: supabase test db
+
+  functions:
+    name: edge functions (deno check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/ai/index.ts supabase/functions/cortex/index.ts supabase/functions/ai-gateway/index.ts
+      - name: Only ai-gateway may call the model provider
+        run: |
+          hits=$(grep -rln "api.anthropic.com" supabase/functions | grep -v "_shared/gateway-core.ts" || true)
+          if [ -n "$hits" ]; then echo "Direct provider calls outside the gateway: $hits"; exit 1; fi
+
+  secrets:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -8,3 +8,7 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+apps/web/test-results/
+apps/web/playwright-report/
+supabase/.temp/
+supabase/.branches/

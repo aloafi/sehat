@@ -118,7 +118,13 @@ export const api = {
     rpc<{ status: string }>("api_review_dataset", { p_id: id, p_decision: decision, p_note: note }),
   updateColumn: (id: string, name: string, patch: Partial<DsColumn>) =>
     rpc<DsColumn[]>("api_update_dataset_column", { p_id: id, p_name: name, p_patch: patch }),
+  /** Archives (DEC-01): hidden everywhere, restorable from the archive. Nothing is deleted. */
   deleteDataset: (id: string) => rpc<void>("api_delete_dataset", { p_id: id }),
+  archive: () => rpc<{ datasets: { id: string; name: string; folder: string | null; rows: number; archived_at: string; archived_by: string | null; reason: string | null; can_restore: boolean }[]; dashboards: { id: string; title: string; archived_at: string; archived_by: string | null; can_restore: boolean }[] }>("api_archive"),
+  restoreDataset: (id: string) => rpc<{ ok: boolean }>("api_restore_dataset", { p_id: id }),
+  restoreDashboard: (id: string) => rpc<{ ok: boolean }>("api_restore_dashboard", { p_id: id }),
+  datasetVersions: (id: string) => rpc<{ version: number; rows: number; columns: number; ops: { k: string; col?: string; count?: number; from?: number }[] | null; restored_from: number | null; at: string; by: string; current: boolean }[]>("api_dataset_versions", { p_id: id }),
+  restoreDatasetVersion: (id: string, version: number) => rpc<{ ok: boolean; version: number }>("api_restore_dataset_version", { p_id: id, p_version: version }),
   editDataset: (id: string, ops: unknown[]) => rpc<{ ok: boolean; rows: number; flagged: boolean }>("api_edit_dataset", { p_id: id, p_ops: ops }),
   acceptDatasetEdit: (id: string) => rpc<{ ok: boolean }>("api_accept_dataset_edit", { p_id: id }),
   saveViz: (id: string, viz: VizSpec, source: string) => rpc<void>("api_save_viz", { p_id: id, p_viz: viz, p_source: source }),

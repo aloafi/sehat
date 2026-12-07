@@ -126,7 +126,7 @@ function Explorer() {
                 <>
                   <button className="btn btn-outline min-h-9 px-3" onClick={() => setRenameTo(col)} disabled={busy}><Columns3 className="size-4" aria-hidden /> إعادة تسمية «{col}»</button>
                   <button className="btn btn-danger min-h-9 px-3" disabled={busy}
-                    onClick={() => setConfirm({ title: `حذف العمود «${col}»`, body: "يُحذف العمود من كل الصفوف. الرسوم التي تعتمد عليه ستطلب اختيار عمود آخر.", ops: [{ k: "delete_column", col }], danger: true })}>
+                    onClick={() => setConfirm({ title: `حذف العمود «${col}»`, body: "يُزال العمود في إصدار جديد من البيانات. الإصدار الحالي يبقى محفوظاً ويمكن تفعيله من «السجل» في صفحة البيانات. الرسوم التي تعتمد عليه ستطلب اختيار عمود آخر.", ops: [{ k: "delete_column", col }], danger: true })}>
                     <Trash2 className="size-4" aria-hidden /> حذف العمود
                   </button>
                 </>
@@ -134,7 +134,7 @@ function Explorer() {
               {picked.size > 0 && (
                 <>
                   <button className="btn btn-danger min-h-9 px-3" disabled={busy}
-                    onClick={() => setConfirm({ title: `حذف ${picked.size} صف`, body: `تُحذف الصفوف المحددة (${picked.size}) نهائياً من هذه المجموعة.`, ops: [{ k: "delete_rows", rows: [...picked] }], danger: true })}>
+                    onClick={() => setConfirm({ title: `حذف ${picked.size} صف`, body: `تُزال الصفوف المحددة (${picked.size}) في إصدار جديد. الإصدار الحالي يبقى محفوظاً ويمكن تفعيله من «السجل» في صفحة البيانات.`, ops: [{ k: "delete_rows", rows: [...picked] }], danger: true })}>
                     <Trash2 className="size-4" aria-hidden /> حذف الصفوف المحددة (<span className="num">{picked.size}</span>)
                   </button>
                   <button className="btn btn-outline min-h-9 px-3" onClick={() => setPicked(new Set())}><X className="size-4" aria-hidden /> إلغاء التحديد</button>
@@ -202,7 +202,7 @@ function Explorer() {
                 <p className="text-xs text-muted">يُسجَّل التعديل في سجل التدقيق باسمك.</p>
                 <div className="flex gap-2">
                   <button className="btn btn-outline flex-1" onClick={() => setConfirm(null)} disabled={busy}>إلغاء</button>
-                  <button className={`btn flex-1 ${confirm.danger ? "btn-danger" : "btn-primary"}`} disabled={busy} onClick={() => run(confirm.ops, "تم الحذف.")}>{busy ? "جارٍ…" : "تأكيد"}</button>
+                  <button className={`btn flex-1 ${confirm.danger ? "btn-danger" : "btn-primary"}`} disabled={busy} onClick={() => run(confirm.ops, "حُفظ إصدار جديد بدون العناصر المحذوفة؛ السابق محفوظ.")}>{busy ? "جارٍ…" : "تأكيد"}</button>
                 </div>
               </div>
             )}
