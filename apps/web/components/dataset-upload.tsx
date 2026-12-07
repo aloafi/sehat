@@ -236,7 +236,7 @@ export function DatasetUpload() {
               <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-good" aria-hidden />
               <div>
                 <h2 className="font-bold">أُرسلت البيانات للاعتماد</h2>
-                <p className="mt-1 text-sm text-muted">تظهر للتنفيذيين بعد أن يعتمدها معتمِد آخر. يمكنك معاينتها الآن.</p>
+                <p className="mt-1 text-sm text-muted">تظهر للتنفيذيين بعد اعتمادها من صفحة «البيانات». يمكنك معاينتها الآن.</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {st.id && <Link href={`/data/view?id=${st.id}`} className="btn btn-primary">معاينة العرض</Link>}
                   {st.id && <Link href={`/explorer?id=${st.id}&build=1`} className="btn btn-tonal">ابنِ لوحة منها تلقائياً</Link>}

@@ -129,7 +129,7 @@ export default function BatchesPage() {
                     </div>
                   )}
                   {b.status === "submitted" && b.mine && (
-                    <p className="text-xs text-muted sm:max-w-[14rem]">لا يمكنك اعتماد دفعة رفعتِها — يعتمدها معتمِد آخر.</p>
+                    <p className="text-xs text-muted sm:max-w-[14rem]">بانتظار اعتماد معتمِد.</p>
                   )}
                 </div>
 

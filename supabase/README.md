@@ -31,3 +31,7 @@
 - `api_edit_dataset(p_id, p_ops)`: delete_rows, delete_column, rename_column, add_column (values computed in the browser, PII-scanned), set_cell. Builders only; column types re-derived; cached AI readings cleared; audited.
 - Editing a published dataset keeps it visible but sets `modified_after_approval`; `api_accept_dataset_edit` lets a different approver accept it.
 - `api_dataset` now returns `row_nos` for stable row addressing.
+
+## allow_self_approval (2026-12-07)
+- `app.setting.allow_self_approval = 'true'` (owner's request): the uploader may approve their own datasets, KPI batches and post-approval edits. Every such action is logged with `self_approved: true`. Set to `'false'` to restore separation of duties.
+- `api_review_datasets(p_ids, p_decision, p_note)` approves/rejects many datasets at once (folder approval).

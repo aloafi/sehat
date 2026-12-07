@@ -86,7 +86,7 @@ export function TablesOverview({ file, tables, onReview, onCancel }: {
           <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-good" aria-hidden />
           <div className="min-w-0 flex-1">
             <h2 className="font-bold">أُرسلت <span className="num">{ok}</span> من <span className="num">{results.length}</span> مجموعات بيانات للاعتماد</h2>
-            <p className="mt-1 text-sm text-muted">كل جدول صار مجموعة بيانات مستقلة. تظهر للتنفيذيين بعد أن يعتمدها معتمِد آخر.</p>
+            <p className="mt-1 text-sm text-muted">كل جدول صار مجموعة بيانات مستقلة. تظهر للتنفيذيين بعد اعتمادها — ويمكنك اعتماد المجلد كاملاً من صفحة «البيانات».</p>
             <ul className="mt-4 divide-y divide-outline rounded-xl border border-outline">
               {results.map((r) => (
                 <li key={r.name} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">

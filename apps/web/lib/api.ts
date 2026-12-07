@@ -112,6 +112,8 @@ export const api = {
   organizeDataset: (id: string, patch: { name?: string; folder?: string }) =>
     rpc<{ ok: boolean }>("api_organize_dataset", { p_id: id, p_name: patch.name ?? null, p_folder: patch.folder ?? null }),
   renameFolder: (from: string, to: string) => rpc<{ ok: boolean; moved: number }>("api_rename_folder", { p_old: from, p_new: to }),
+  reviewDatasets: (ids: string[], decision: "approve" | "reject", note: string | null) =>
+    rpc<{ done: number; skipped: number }>("api_review_datasets", { p_ids: ids, p_decision: decision, p_note: note }),
   reviewDataset: (id: string, decision: "approve" | "reject", note: string | null) =>
     rpc<{ status: string }>("api_review_dataset", { p_id: id, p_decision: decision, p_note: note }),
   updateColumn: (id: string, name: string, patch: Partial<DsColumn>) =>

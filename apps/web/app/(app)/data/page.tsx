@@ -54,6 +54,14 @@ export default function DataList() {
       load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  async function approveFolder(folder: string, ids: string[]) {
+    setBusy(true);
+    try {
+      const r = await api.reviewDatasets(ids, "approve", null);
+      setOk(`اعتُمدت ${r.done} مجموعة بيانات في «${folder}»${r.skipped ? ` (تُخطّي ${r.skipped})` : ""}.`);
+      load();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
   async function acceptEdit(d: DatasetMeta) {
     setBusy(true);
     try { await api.acceptDatasetEdit(d.id); setOk(`اعتُمد تعديل «${d.name}».`); load(); }
@@ -141,6 +149,12 @@ export default function DataList() {
                   <span className="block truncate font-semibold">{f}</span>
                   <span className="block text-xs text-muted"><span className="num">{items.length}</span> {items.length === 1 ? "جدول" : "جداول"}{items.some((d) => d.status === "submitted") ? ` · ${items.filter((d) => d.status === "submitted").length} بانتظار الاعتماد` : ""}</span>
                 </span>
+                {items.some((d) => d.can_review) && (
+                  <button className="btn btn-primary min-h-8 px-3 text-xs" disabled={busy}
+                    onClick={(e) => { e.preventDefault(); approveFolder(f, items.filter((d) => d.can_review).map((d) => d.id)); }}>
+                    اعتماد الكل (<span className="num">{items.filter((d) => d.can_review).length}</span>)
+                  </button>
+                )}
                 {canOrganize && (
                   <button className="btn btn-outline min-h-8 px-3 text-xs" onClick={(e) => { e.preventDefault(); setFolderEdit({ from: f, to: f }); }}>
                     <Pencil className="size-3.5" aria-hidden /> <span className="hidden sm:inline">إعادة تسمية</span>
@@ -181,7 +195,7 @@ export default function DataList() {
                           <button className="btn btn-primary min-h-9 px-3 text-sm" onClick={() => setReview({ d, decision: "approve" })}>اعتماد</button>
                         </>
                       )}
-                      {d.status === "submitted" && d.mine && <span className="text-xs text-muted">يعتمدها معتمِد آخر</span>}
+                      {d.status === "submitted" && !d.can_review && <span className="text-xs text-muted">بانتظار اعتماد معتمِد</span>}
                     </div>
                   </li>
                 ))}

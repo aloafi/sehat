@@ -198,7 +198,7 @@ export default function UploadPage() {
                   <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-good" aria-hidden />
                   <div>
                     <h2 className="font-bold">أُرسلت الدفعة للاعتماد</h2>
-                    <p className="mt-1 text-sm text-muted">لن تظهر الأرقام في لوحة القيادة حتى يعتمدها معتمِد آخر غيرك.</p>
+                    <p className="mt-1 text-sm text-muted">لن تظهر الأرقام في لوحة القيادة حتى تُعتمد من صفحة «دفعات المؤشرات».</p>
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Link href="/batches" className="btn btn-primary">متابعة الدفعات</Link>
                       <button className="btn btn-outline" onClick={() => setStage({ k: "idle" })}>رفع ملف آخر</button>
