@@ -1,4 +1,3 @@
--- Applied 2026-12-07 as migration "dataset_history".
 -- Read-only history of one dataset from the hash-chained audit log, for anyone allowed to see the dataset.
 -- Payloads already hold only summaries (never cell values); only whitelisted keys are returned.
 create or replace function public.api_dataset_history(p_id uuid)
