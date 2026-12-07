@@ -44,7 +44,10 @@ const layout = [
   { id: "w4", kind: "chart", dataset_id: "d1", size: "m", visual: visuals[2] },
 ];
 
-export type MockOptions = { ai?: boolean; users?: unknown[] };
+export type MockOptions = { ai?: boolean; users?: unknown[]; datasets?: Record<string, unknown>[] };
+
+/** Dataset list entries shaped like the default one (used to reproduce naming patterns in discovery screenshots). */
+export const datasetLike = (o: Record<string, unknown>) => ({ ...dsMeta, ...o });
 
 export async function mockBackend(page: Page, opts: MockOptions = {}) {
   const ai = opts.ai ?? true;
@@ -52,7 +55,7 @@ export async function mockBackend(page: Page, opts: MockOptions = {}) {
   const rpc: Record<string, unknown> = {
     api_me: { user_id: "u1", email: user.email, full_name: "إيمان", status: "active", roles: ROLES },
     api_kpis: [], api_orgs: [], api_kpi_values: [], api_kpi_by_unit: [], api_batches: [],
-    api_datasets: [dsMeta],
+    api_datasets: opts.datasets ?? [dsMeta],
     api_dataset: { id: "d1", name: dsMeta.name, description: null, status: "published", synthetic: true, columns: cols, rows_count: rows.length, viz: { headline: "", visuals }, viz_source: "engine", viz_at: null, created_at: dsMeta.created_at, rows, row_nos: rows.map((_, i) => i + 1), modified: false },
     api_home_dashboard: "h1",
     api_dashboard: { id: "h1", title: "لوحة الرئيس التنفيذي", description: null, layout, status: "published", is_home: true, version: 3, mode: "view", can_publish: true, can_edit: true, published_at: "2026-12-06T13:50:00Z" },
